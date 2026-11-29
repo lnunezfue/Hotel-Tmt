@@ -1,8 +1,9 @@
-import { BadRequestException, ConflictException, Injectable } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { UsuarioSesion } from '../../../common/usuario-actual.decorator';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { AuditoriaService } from '../../auditoria/application/auditoria.service';
+import { armarArqueo, esperadoPorMetodo, normalizarNombreCaja, ReglaCajaError } from '../domain/arqueo';
 
 type Tx = Prisma.TransactionClient;
 
@@ -143,22 +144,175 @@ export class CajaService {
     return this.resumen(s.id);
   }
 
-  /** Arqueo: el sistema calcula el efectivo esperado (sp_cerrar_caja) y se guarda la diferencia con lo contado. */
-  async cerrar(actor: UsuarioSesion, montoDeclarado: number) {
+  /**
+   * Arqueo: el sistema calcula el efectivo esperado (sp_cerrar_caja) y se guarda la diferencia con lo contado.
+   * Además se guarda lo declarado de cada otro método (vouchers de tarjeta, Yape, Culqi) contra lo esperado (S-13 D10).
+   */
+  async cerrar(actor: UsuarioSesion, montoDeclarado: number, declarados: Array<{ metodoPagoId: number; monto: number }> = []) {
     if (!(montoDeclarado >= 0)) throw new BadRequestException('Indica el efectivo contado');
     const s = await this.exigirSesion(this.prisma, actor.sucursalId);
-    await this.prisma.$transaction(async (tx) => {
-      await tx.$executeRaw`CALL sp_cerrar_caja(${s.id}, ${montoDeclarado.toFixed(2)})`;
-      const c = await tx.caja_sesion.findUniqueOrThrow({ where: { id: s.id } });
-      await this.auditoria.registrar(tx, {
-        accion: 'caja.cerrar',
-        tabla: 'caja_sesion',
-        registroId: s.id,
-        despues: { esperado: c.monto_cierre_sistema, declarado: c.monto_cierre_declarado, diferencia: c.diferencia },
+    const metodos = await this.prisma.metodo_pago.findMany({ where: { activo: true } });
+    const efectivo = metodos.find((m) => m.codigo === 'EFECTIVO') ?? metodos.find((m) => m.es_efectivo)!;
+    if (declarados.some((d) => d.metodoPagoId === efectivo.id)) throw new BadRequestException('El efectivo se declara en «efectivo contado»');
+    try {
+      await this.prisma.$transaction(async (tx) => {
+        await tx.$queryRaw`SELECT id FROM caja_sesion WHERE id = ${s.id} FOR UPDATE`;
+        const movs = await tx.caja_movimiento.findMany({
+          where: { caja_sesion_id: s.id },
+          include: { metodo_pago: true, concepto_movimiento: { include: { tipo_movimiento: true } } },
+        });
+        const sesion = await tx.caja_sesion.findUniqueOrThrow({ where: { id: s.id } });
+        const esperado = esperadoPorMetodo(
+          Math.round(Number(sesion.monto_apertura) * 100),
+          efectivo.id,
+          movs.map((m) => ({ metodoPagoId: m.metodo_pago_id, esEfectivo: m.metodo_pago.es_efectivo, signo: m.concepto_movimiento.tipo_movimiento.signo, centimos: Math.round(Number(m.monto) * 100) })),
+        );
+        const otros = armarArqueo(esperado, declarados.map((d) => ({ metodoPagoId: d.metodoPagoId, centimos: Math.round(d.monto * 100) })), metodos.map((m) => m.id));
+        await tx.$executeRaw`CALL sp_cerrar_caja(${s.id}, ${montoDeclarado.toFixed(2)})`;
+        const c = await tx.caja_sesion.findUniqueOrThrow({ where: { id: s.id } });
+        await tx.caja_arqueo.createMany({
+          data: [
+            { caja_sesion_id: s.id, metodo_pago_id: efectivo.id, esperado: c.monto_cierre_sistema ?? new Prisma.Decimal(0), declarado: new Prisma.Decimal(montoDeclarado.toFixed(2)) },
+            ...otros.map((a) => ({ caja_sesion_id: s.id, metodo_pago_id: a.metodoPagoId, esperado: new Prisma.Decimal((a.esperado / 100).toFixed(2)), declarado: new Prisma.Decimal((a.declarado / 100).toFixed(2)) })),
+          ],
+        });
+        await this.auditoria.registrar(tx, {
+          accion: 'caja.cerrar',
+          tabla: 'caja_sesion',
+          registroId: s.id,
+          despues: { esperado: c.monto_cierre_sistema, declarado: c.monto_cierre_declarado, diferencia: c.diferencia, otros: otros.map((a) => ({ metodo: a.metodoPagoId, esperado: a.esperado / 100, declarado: a.declarado / 100 })) },
+        });
       });
-    });
+    } catch (e) {
+      if (e instanceof ReglaCajaError) throw new BadRequestException(e.message);
+      throw e;
+    }
     const r = await this.resumen(s.id);
     const c = await this.prisma.caja_sesion.findUniqueOrThrow({ where: { id: s.id } });
     return { ...r, cierre: c.fecha_cierre, esperado: c.monto_cierre_sistema?.toFixed(2), declarado: c.monto_cierre_declarado?.toFixed(2), diferencia: c.diferencia?.toFixed(2) };
+  }
+
+  // ── Cajas físicas (RF-CAJ-01, spec S-13 D9) ───────────────────
+
+  async cajas(sucursalId: number) {
+    const filas = await this.prisma.caja.findMany({
+      where: { sucursal_id: sucursalId },
+      orderBy: { id: 'asc' },
+      include: { caja_sesion: { where: { estado: 'ABIERTA' }, select: { id: true } }, _count: { select: { caja_sesion: true } } },
+    });
+    return filas.map((c) => ({ id: c.id, nombre: c.nombre, activo: c.activo, abierta: c.caja_sesion.length > 0, turnos: c._count.caja_sesion }));
+  }
+
+  async crearCaja(sucursalId: number, nombre: string) {
+    let n: string;
+    try {
+      n = normalizarNombreCaja(nombre);
+    } catch (e) {
+      if (e instanceof ReglaCajaError) throw new BadRequestException(e.message);
+      throw e;
+    }
+    try {
+      const c = await this.prisma.$transaction(async (tx) => {
+        const caja = await tx.caja.create({ data: { sucursal_id: sucursalId, nombre: n } });
+        await this.auditoria.registrar(tx, { accion: 'caja.crear', tabla: 'caja', registroId: caja.id, despues: { nombre: n } });
+        return caja;
+      });
+      return { id: c.id, nombre: c.nombre, activo: c.activo, abierta: false, turnos: 0 };
+    } catch (e) {
+      if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002') throw new ConflictException(`Ya existe la caja «${n}» en esta sucursal`);
+      throw e;
+    }
+  }
+
+  async editarCaja(sucursalId: number, id: number, d: { nombre?: string; activo?: boolean }) {
+    const antes = await this.prisma.caja.findFirst({ where: { id, sucursal_id: sucursalId } });
+    if (!antes) throw new NotFoundException('La caja no existe en tu sucursal');
+    let nombre: string | undefined;
+    try {
+      if (d.nombre !== undefined) nombre = normalizarNombreCaja(d.nombre);
+    } catch (e) {
+      if (e instanceof ReglaCajaError) throw new BadRequestException(e.message);
+      throw e;
+    }
+    try {
+      await this.prisma.$transaction(async (tx) => {
+        if (d.activo === false && antes.activo) {
+          if (await tx.caja_sesion.count({ where: { caja_id: id, estado: 'ABIERTA' } })) throw new ConflictException('La caja tiene un turno abierto: ciérrala antes de desactivarla');
+          const activas = await tx.$queryRaw<Array<{ id: number }>>`SELECT id FROM caja WHERE sucursal_id = ${sucursalId} AND activo = 1 FOR UPDATE`;
+          if (activas.length <= 1) throw new ConflictException('Es la única caja activa de la sucursal');
+        }
+        const despues = await tx.caja.update({ where: { id }, data: { ...(nombre !== undefined && { nombre }), ...(d.activo !== undefined && { activo: d.activo }) } });
+        await this.auditoria.registrar(tx, { accion: 'caja.editar', tabla: 'caja', registroId: id, antes, despues });
+      });
+    } catch (e) {
+      if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002') throw new ConflictException(`Ya existe la caja «${nombre}» en esta sucursal`);
+      throw e;
+    }
+    return (await this.cajas(sucursalId)).find((c) => c.id === id);
+  }
+
+  // ── Turnos anteriores y liquidación (RF-CAJ-07, spec S-13 D11) ─
+
+  /** Quien no tiene reporte.ver solo ve sus propios turnos. */
+  private soloPropias(actor: UsuarioSesion) {
+    return !actor.permisos.includes('reporte.ver');
+  }
+
+  async sesiones(actor: UsuarioSesion, q: { desde: string; hasta: string; usuarioId?: number }) {
+    if (q.hasta < q.desde) throw new BadRequestException('La fecha final es anterior a la inicial');
+    const inicio = new Date(`${q.desde}T00:00:00-05:00`);
+    const fin = new Date(new Date(`${q.hasta}T00:00:00-05:00`).getTime() + 86_400_000);
+    const usuarioId = this.soloPropias(actor) ? actor.sub : q.usuarioId;
+    const filas = await this.prisma.caja_sesion.findMany({
+      where: { caja: { sucursal_id: actor.sucursalId }, fecha_apertura: { gte: inicio, lt: fin }, ...(usuarioId && { usuario_id: usuarioId }) },
+      orderBy: { fecha_apertura: 'desc' },
+      include: { caja: { select: { nombre: true } }, usuario: { select: { username: true, nombres: true, apellidos: true } }, _count: { select: { comprobante: true } } },
+    });
+    return filas.map((s) => ({
+      id: Number(s.id),
+      caja: s.caja.nombre,
+      cajero: `${s.usuario.nombres} ${s.usuario.apellidos}`,
+      username: s.usuario.username,
+      apertura: s.fecha_apertura,
+      cierre: s.fecha_cierre,
+      estado: s.estado,
+      comprobantes: s._count.comprobante,
+      esperado: s.monto_cierre_sistema?.toFixed(2) ?? null,
+      declarado: s.monto_cierre_declarado?.toFixed(2) ?? null,
+      diferencia: s.diferencia?.toFixed(2) ?? null,
+    }));
+  }
+
+  async liquidacion(actor: UsuarioSesion, id: number) {
+    const s = await this.prisma.caja_sesion.findFirst({ where: { id: BigInt(id), caja: { sucursal_id: actor.sucursalId } } });
+    if (!s) throw new NotFoundException('El turno de caja no existe en tu sucursal');
+    if (this.soloPropias(actor) && s.usuario_id !== actor.sub) throw new ForbiddenException('Solo puedes ver la liquidación de tus turnos');
+    const [resumen, arqueo, comprobantes] = await Promise.all([
+      this.resumen(s.id),
+      this.prisma.caja_arqueo.findMany({ where: { caja_sesion_id: s.id }, include: { metodo_pago: true }, orderBy: { metodo_pago_id: 'asc' } }),
+      this.prisma.comprobante.findMany({ where: { caja_sesion_id: s.id }, orderBy: { id: 'asc' }, include: { tipo_comprobante: { select: { codigo: true, descripcion: true } } } }),
+    ]);
+    const porTipo = new Map<string, { tipo: string; cantidad: number; total: number }>();
+    for (const c of comprobantes) {
+      const x = porTipo.get(c.tipo_comprobante.codigo) ?? { tipo: c.tipo_comprobante.descripcion, cantidad: 0, total: 0 };
+      porTipo.set(c.tipo_comprobante.codigo, { ...x, cantidad: x.cantidad + 1, total: x.total + Number(c.total) });
+    }
+    return {
+      ...resumen,
+      cierre: s.fecha_cierre,
+      esperado: s.monto_cierre_sistema?.toFixed(2) ?? null,
+      declarado: s.monto_cierre_declarado?.toFixed(2) ?? null,
+      diferencia: s.diferencia?.toFixed(2) ?? null,
+      arqueo: arqueo.map((a) => ({ metodo: a.metodo_pago.descripcion, esperado: a.esperado.toFixed(2), declarado: a.declarado.toFixed(2), diferencia: (a.diferencia ?? a.declarado.sub(a.esperado)).toFixed(2) })),
+      comprobantesPorTipo: [...porTipo.values()].map((x) => ({ ...x, total: x.total.toFixed(2) })),
+      comprobantes: comprobantes.map((c) => ({
+        id: Number(c.id),
+        numero: `${c.serie}-${String(c.numero).padStart(8, '0')}`,
+        tipo: c.tipo_comprobante.descripcion,
+        cliente: c.cliente_nombre,
+        total: c.total.toFixed(2),
+        hora: c.hora_emision.toISOString().slice(11, 16),
+      })),
+    };
   }
 }

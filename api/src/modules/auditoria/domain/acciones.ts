@@ -46,6 +46,8 @@ export const ACCIONES_AUDITORIA = [
   'caja.abrir',
   'caja.cerrar',
   'caja.movimiento',
+  'caja.crear',
+  'caja.editar',
   'canal_venta.crear',
   'canal_venta.editar',
   'turno.crear',
