@@ -278,7 +278,7 @@ export interface SesionCaja {
   montoApertura: string;
   estado: 'ABIERTA' | 'CERRADA';
   efectivoEsperado: string;
-  porMetodo: Array<{ codigo: string; metodo: string; efectivo: boolean; ingresos: string; egresos: string }>;
+  porMetodo: Array<{ codigo: string; metodoPagoId: number; metodo: string; efectivo: boolean; ingresos: string; egresos: string }>;
   movimientos: Array<{ id: number; fecha: string; concepto: string; codigo: string; tipo: 'INGRESO' | 'EGRESO'; metodo: string; monto: string; descripcion: string | null; reserva: string | null; usuario: string }>;
   cierre?: string;
   esperado?: string;

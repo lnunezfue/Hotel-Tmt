@@ -15,6 +15,8 @@ import { SeriesPage } from './pages/SeriesPage';
 import { UsuariosPage } from './pages/UsuariosPage';
 import { ConfiguracionHotelPage } from './pages/ConfiguracionHotelPage';
 import { CambiarClavePage } from './pages/CambiarClavePage';
+import { ReportesPage } from './pages/ReportesPage';
+import { CajasPage } from './pages/CajasPage';
 import { puede, useSesion } from './features/auth/sesion';
 import { alCerrarSesion } from './lib/api';
 import { AvisoDemo } from './demo/AvisoDemo';
@@ -58,6 +60,8 @@ createRoot(document.getElementById('root')!).render(
             <Route path="reservas" element={<Protegida permiso="reserva.ver"><ReservasPage /></Protegida>} />
             <Route path="clientes" element={<Protegida permiso={['reserva.ver', 'cliente.gestionar']}><ClientesPage /></Protegida>} />
             <Route path="libro-huespedes" element={<Protegida permiso={['estancia.checkin', 'reporte.ver']}><LibroHuespedesPage /></Protegida>} />
+            <Route path="reportes" element={<Protegida permiso="reporte.ver"><ReportesPage /></Protegida>} />
+            <Route path="configuracion/cajas" element={<Protegida permiso="config.empresa"><CajasPage /></Protegida>} />
             <Route path="configuracion/series" element={<Protegida permiso="config.empresa"><SeriesPage /></Protegida>} />
             <Route path="usuarios" element={<Protegida permiso="usuario.ver"><UsuariosPage /></Protegida>} />
             <Route path="configuracion/hotel" element={<Protegida permiso="habitacion.gestionar"><ConfiguracionHotelPage /></Protegida>} />

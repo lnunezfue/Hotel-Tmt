@@ -253,7 +253,7 @@ function sesionCaja(): SesionCaja | null {
   return {
     id: c.id, caja: { id: 1, nombre: 'Recepción 1' }, usuario: c.usuario, apertura: c.apertura, montoApertura: c.montoApertura, estado: 'ABIERTA',
     efectivoEsperado: soles(efectivo),
-    porMetodo: [...porMetodo.entries()].map(([idM, f]) => ({ codigo: metodo(idM)!.codigo, metodo: metodo(idM)!.descripcion, efectivo: metodo(idM)!.es_efectivo, ingresos: soles(f.ingresos), egresos: soles(f.egresos) })),
+    porMetodo: [...porMetodo.entries()].map(([idM, f]) => ({ codigo: metodo(idM)!.codigo, metodoPagoId: idM, metodo: metodo(idM)!.descripcion, efectivo: metodo(idM)!.es_efectivo, ingresos: soles(f.ingresos), egresos: soles(f.egresos) })),
     movimientos: [...c.movimientos].reverse().map((m) => ({ id: m.id, fecha: m.fecha, concepto: m.concepto, codigo: m.codigo, tipo: m.tipo, metodo: metodo(m.metodoId)!.descripcion, monto: m.monto, descripcion: m.descripcion, reserva: m.reserva, usuario: m.usuario })),
   };
 }

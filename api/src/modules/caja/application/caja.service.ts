@@ -80,11 +80,11 @@ export class CajaService {
         },
       },
     });
-    const porMetodo = new Map<string, { metodo: string; ingresos: number; egresos: number; efectivo: boolean }>();
+    const porMetodo = new Map<string, { id: number; metodo: string; ingresos: number; egresos: number; efectivo: boolean }>();
     let efectivo = Number(s.monto_apertura);
     for (const m of s.caja_movimiento) {
       const signo = m.concepto_movimiento.tipo_movimiento.signo;
-      const fila = porMetodo.get(m.metodo_pago.codigo) ?? { metodo: m.metodo_pago.descripcion, ingresos: 0, egresos: 0, efectivo: m.metodo_pago.es_efectivo };
+      const fila = porMetodo.get(m.metodo_pago.codigo) ?? { id: m.metodo_pago.id, metodo: m.metodo_pago.descripcion, ingresos: 0, egresos: 0, efectivo: m.metodo_pago.es_efectivo };
       if (signo > 0) fila.ingresos += Number(m.monto);
       else fila.egresos += Number(m.monto);
       porMetodo.set(m.metodo_pago.codigo, fila);
@@ -98,7 +98,7 @@ export class CajaService {
       montoApertura: s.monto_apertura.toFixed(2),
       estado: s.estado,
       efectivoEsperado: efectivo.toFixed(2),
-      porMetodo: [...porMetodo.entries()].map(([codigo, f]) => ({ codigo, metodo: f.metodo, efectivo: f.efectivo, ingresos: f.ingresos.toFixed(2), egresos: f.egresos.toFixed(2) })),
+      porMetodo: [...porMetodo.entries()].map(([codigo, f]) => ({ codigo, metodoPagoId: f.id, metodo: f.metodo, efectivo: f.efectivo, ingresos: f.ingresos.toFixed(2), egresos: f.egresos.toFixed(2) })),
       movimientos: s.caja_movimiento.map((m) => ({
         id: Number(m.id),
         fecha: m.fecha_hora,

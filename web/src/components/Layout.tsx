@@ -15,6 +15,7 @@ const iconos = {
   plano: 'M3 3h18v18H3zM3 10h7v11M10 3v4M14 10h7M14 10v11',
   hotel: 'M3 21h18M5 21V5l7-2 7 2v16M9 9h1M14 9h1M9 13h1M14 13h1M10 21v-4h4v4',
   clientes: 'M4 5h16v14H4zM8 10a2 2 0 1 0 4 0 2 2 0 1 0-4 0M6.5 16c.5-1.7 1.9-2.6 3.5-2.6s3 .9 3.5 2.6M15 9h3M15 12h3',
+  reportes: 'M4 20V10M10 20V4M16 20v-7M22 20H2',
   libro: 'M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3zM5 17a3 3 0 0 1 3-3h11M9 8h6',
 };
 
@@ -58,7 +59,7 @@ export function Layout() {
 
   return (
     <div className="grid min-h-full grid-cols-1 lg:grid-cols-[236px_1fr]">
-      <aside className="flex flex-col gap-3 bg-lateral px-4 py-3 text-white lg:gap-6 lg:py-5">
+      <aside className="no-imprimir flex flex-col gap-3 bg-lateral px-4 py-3 text-white lg:gap-6 lg:py-5">
         <div className="flex items-start justify-between gap-3">
           <div>
           <div className="text-[15px] font-semibold">{empresa?.razon_social ?? 'Hotel'}</div>
@@ -78,13 +79,14 @@ export function Layout() {
           {(puede(sesion, 'reserva.ver') || puede(sesion, 'cliente.gestionar')) && <Enlace to="/clientes" icono={iconos.clientes}>Clientes</Enlace>}
           {(puede(sesion, 'estancia.checkin') || puede(sesion, 'reporte.ver')) && <Enlace to="/libro-huespedes" icono={iconos.libro}>Libro de huéspedes</Enlace>}
           {puede(sesion, 'caja.abrir') && <Enlace to="/caja" icono={iconos.caja}>Caja</Enlace>}
-          <Enlace to="/ventas" icono={iconos.ventas} proximo="F3">Ventas y comprobantes</Enlace>
+          {puede(sesion, 'reporte.ver') && <Enlace to="/reportes" icono={iconos.reportes}>Reportes</Enlace>}
           {(puede(sesion, 'usuario.ver') || puede(sesion, 'habitacion.gestionar') || puede(sesion, 'config.empresa')) && (
             <span className="hidden px-3 pt-3 pb-1 text-[11px] tracking-widest text-white/45 uppercase lg:block">Configuración</span>
           )}
           {puede(sesion, 'habitacion.gestionar') && <Enlace to="/configuracion/hotel" icono={iconos.hotel}>Hotel y tarifas</Enlace>}
           {puede(sesion, 'usuario.ver') && <Enlace to="/usuarios" icono={iconos.usuarios}>Usuarios y roles</Enlace>}
           {puede(sesion, 'config.empresa') && <Enlace to="/configuracion/series" icono={iconos.ventas}>Series de comprobantes</Enlace>}
+          {puede(sesion, 'config.empresa') && <Enlace to="/configuracion/cajas" icono={iconos.caja}>Cajas</Enlace>}
         </nav>
         <div className="mt-auto hidden flex-col gap-3 border-t border-white/10 pt-4 text-sm lg:flex">
           {sucursales && sucursales.length > 0 && (
