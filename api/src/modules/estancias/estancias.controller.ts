@@ -37,6 +37,8 @@ const VentasSchema = z.object({
   estado: z.enum(['PENDIENTE', 'ENVIADO', 'ACEPTADO', 'OBSERVADO', 'RECHAZADO', 'ANULADO', 'POR_ANULAR', 'NO_APLICA']).optional(),
   q: z.string().trim().max(60).optional(),
 });
+const MotivoSchema = z.object({ motivo: z.string().max(250) });
+const AnularSchema = MotivoSchema.extend({ autorizacion: z.object({ usuario: z.string().max(50), clave: z.string().max(200) }).nullable().optional() });
 const FechaSchema = z.object({ fecha: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional() });
 
 /** Estadías en curso, consumos y check-out con cobro (spec S-07 §3–§4). */
@@ -113,6 +115,29 @@ export class EstanciasController {
   @Delete('estancias/:id/cargos/:cargoId')
   anularCargo(@UsuarioActual() u: UsuarioSesion, @Param('id', ParseIntPipe) id: number, @Param('cargoId', ParseIntPipe) cargoId: number) {
     return this.svc.anularCargo(u, id, cargoId);
+  }
+
+  /** Anular un check-in recién hecho (pendiente de gerencia 29/11); sin el permiso, con la clave de un supervisor. */
+  @RequierePermiso('estancia.checkin', 'estancia.anular')
+  @Auditar('estancia.anular')
+  @Post('estancias/:id/anular')
+  @HttpCode(200)
+  anular(@UsuarioActual() u: UsuarioSesion, @Param('id', ParseIntPipe) id: number, @Body(new ZodValidationPipe(AnularSchema)) body: z.infer<typeof AnularSchema>) {
+    return this.svc.anular(u, id, body);
+  }
+
+  /** Reabrir un check-out para corregirlo por un incidente (pendiente de gerencia 29/11). */
+  @RequierePermiso('estancia.corregir')
+  @Auditar('estancia.reabrir')
+  @Post('estancias/:id/reabrir')
+  @HttpCode(200)
+  reabrir(@UsuarioActual() u: UsuarioSesion, @Param('id', ParseIntPipe) id: number, @Body(new ZodValidationPipe(MotivoSchema)) body: z.infer<typeof MotivoSchema>) {
+    return this.svc.reabrir(u, id, body.motivo);
+  }
+
+  @Get('estancias/habitacion/:id/ultima')
+  ultima(@UsuarioActual() u: UsuarioSesion, @Param('id', ParseIntPipe) id: number) {
+    return this.svc.ultimaFinalizada(u.sucursalId, id);
   }
 
   /** Cobro sin cerrar la estadía: el pago adelantado del check-in, una extensión o la salida tardía (operación real). */

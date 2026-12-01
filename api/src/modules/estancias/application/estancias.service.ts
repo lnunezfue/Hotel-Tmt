@@ -1,5 +1,6 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
+import * as argon2 from 'argon2';
 import { UsuarioSesion } from '../../../common/usuario-actual.decorator';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { AuditoriaService } from '../../auditoria/application/auditoria.service';
@@ -64,6 +65,9 @@ function traducir(e: unknown): never {
   if (m) throw new ConflictException(m[1].trim());
   throw e;
 }
+
+/** Ventana para anular un check-in (el huésped se arrepiente al ver la habitación). */
+export const MINUTOS_PARA_ANULAR = 60;
 
 const INCLUIR = {
   habitacion: { select: { id: true, numero: true, tipo_habitacion: { select: { nombre: true, capacidad_adultos: true, capacidad_ninos: true } } } },
@@ -476,6 +480,127 @@ export class EstanciasService {
   private exigirPersonas(clientes: Array<{ numero_documento: string; razon_social: string | null; nombre_completo: string | null; tipo_documento: { abreviatura: string } }>) {
     const empresa = clientes.find((x) => x.tipo_documento.abreviatura === 'RUC' && x.numero_documento.startsWith('20'));
     if (empresa) throw new BadRequestException(`${empresa.razon_social ?? empresa.nombre_completo} es una empresa: registra a la persona que se aloja`);
+  }
+
+  // ── Correcciones (pendientes de gerencia del 29/11) ─────────────
+
+  /**
+   * Anular un check-in: el huésped no se queda (no le gustó la habitación). Solo en los primeros
+   * MINUTOS_PARA_ANULAR, sin consumos; quien no tiene el permiso necesita la clave de un supervisor que lo tenga.
+   * Devuelve lo pagado desde la caja abierta (por el mismo método) y anula los comprobantes (aún no enviados a SUNAT).
+   */
+  async anular(actor: UsuarioSesion, id: number, d: { motivo: string; autorizacion?: { usuario: string; clave: string } | null }) {
+    const motivo = d.motivo.trim().replace(/\s+/g, ' ');
+    if (motivo.length < 10) throw new BadRequestException('Explica el motivo (al menos 10 caracteres)');
+    const e = await this.buscar(actor.sucursalId, id, true);
+    const minutos = (Date.now() - e.checkin_at.getTime()) / 60_000;
+    if (minutos > MINUTOS_PARA_ANULAR) throw new ConflictException(`Pasaron más de ${MINUTOS_PARA_ANULAR} minutos del check-in: ya no se anula, se hace el check-out`);
+    if (e.estancia_cargo.length) throw new ConflictException('La estadía tiene consumos cargados: anúlalos antes de anular el check-in');
+    const autorizador = await this.autorizador(actor, 'estancia.anular', d.autorizacion);
+
+    // Lo cobrado de esta estadía; un pago que incluye otras habitaciones no se puede deshacer desde aquí
+    const ids = [...new Set(e.comprobante_detalle.map((x) => x.comprobante.id))];
+    const comprobantes = await this.prisma.comprobante.findMany({
+      where: { id: { in: ids } },
+      include: { comprobante_detalle: { select: { estancia_id: true } }, comprobante_pago: { include: { metodo_pago: { select: { codigo: true, descripcion: true } } } } },
+    });
+    if (comprobantes.some((c) => c.comprobante_detalle.some((x) => x.estancia_id !== null && x.estancia_id !== e.id))) {
+      throw new ConflictException('El pago incluye otras habitaciones de la reserva: anula desde la caja o haz el check-out');
+    }
+    const numero = (c: (typeof comprobantes)[number]) => `${c.serie}-${String(c.numero).padStart(8, '0')}`;
+    let devuelto = 0;
+    await this.prisma.$transaction(async (tx) => {
+      if (comprobantes.length) {
+        const sesion = await this.caja.exigirSesion(tx, actor.sucursalId);
+        for (const c of comprobantes) {
+          for (const p of c.comprobante_pago) {
+            // Lo cobrado por la OTA no pasó por la caja del hotel: no se devuelve aquí
+            if (p.metodo_pago.codigo === 'OTA') continue;
+            await this.caja.registrar(tx, {
+              sesionId: sesion.id, concepto: 'DEVOLUCION', metodoPagoId: p.metodo_pago_id, monto: p.monto, usuarioId: actor.sub,
+              descripcion: `Devolución ${numero(c)} · check-in anulado hab. ${e.habitacion.numero}`,
+            });
+            devuelto += Math.round(Number(p.monto) * 100);
+          }
+          await tx.comprobante.update({ where: { id: c.id }, data: { estado_sunat: 'ANULADO' } });
+        }
+      }
+      await tx.estancia.update({ where: { id: e.id }, data: { estado: 'ANULADA', checkout_at: new Date(), usuario_checkout_id: actor.sub } });
+      await this.cambiarEstadoHabitacion(tx, e.habitacion_id, 'LIMPIEZA', actor.sub, `Check-in anulado: ${motivo}`);
+      const reserva = e.reserva_habitacion?.reserva;
+      if (reserva) {
+        const quedan = await tx.estancia.count({ where: { estado: 'ACTIVA', reserva_habitacion: { reserva_id: reserva.id }, NOT: { id: e.id } } });
+        if (!quedan) await tx.reserva.update({ where: { id: reserva.id }, data: { estado: 'CANCELADA', motivo_cancelacion: `Check-in anulado: ${motivo}`.slice(0, 250), usuario_cancelacion_id: actor.sub, cancelada_at: new Date() } });
+      }
+      await this.auditoria.registrar(tx, {
+        accion: 'estancia.anular', tabla: 'estancia', registroId: e.id,
+        despues: { motivo, autorizadoPor: autorizador.username, habitacion: e.habitacion.numero, minutos: Math.round(minutos), comprobantes: comprobantes.map(numero), devuelto: (devuelto / 100).toFixed(2) },
+      });
+    });
+    await this.avisos.avisar(actor.sucursalId, 'estado');
+    return { anulada: true, autorizadoPor: autorizador.nombre, comprobantes: comprobantes.map(numero), devuelto: (devuelto / 100).toFixed(2) };
+  }
+
+  /**
+   * Reabrir un check-out para corregirlo (incidente: se cerró por error, faltó cobrar un daño o un consumo). Solo con
+   * permiso, dentro de las 24 h y si la habitación no se volvió a ocupar. La estadía vuelve a estar en curso con una
+   * ventana de 2 h sin recargo por salida tardía; al volver a hacer el check-out se cobra solo lo pendiente.
+   */
+  async reabrir(actor: UsuarioSesion, id: number, motivoCrudo: string) {
+    const motivo = motivoCrudo.trim().replace(/\s+/g, ' ');
+    if (motivo.length < 10) throw new BadRequestException('Explica el incidente (al menos 10 caracteres)');
+    const e = await this.buscar(actor.sucursalId, id);
+    if (e.estado !== 'FINALIZADA' || !e.checkout_at) throw new ConflictException('Solo se reabre una estadía con check-out');
+    if (Date.now() - e.checkout_at.getTime() > 24 * 3_600_000) throw new ConflictException('Pasaron más de 24 horas del check-out: ya no se reabre');
+    const ahora = new Date();
+    await this.prisma.$transaction(async (tx) => {
+      await bloquearHabitaciones(tx, [e.habitacion_id]);
+      const ocupada = await tx.estancia.findFirst({ where: { habitacion_id: e.habitacion_id, estado: 'ACTIVA' } });
+      if (ocupada) throw new ConflictException(`La habitación ${e.habitacion.numero} ya tiene otra estadía en curso`);
+      const hab = await tx.habitacion.findUniqueOrThrow({ where: { id: e.habitacion_id }, include: { estado_habitacion: true } });
+      if (!['LIMPIEZA', 'DESOCUPADA'].includes(hab.estado_habitacion.codigo)) throw new ConflictException(`La habitación está ${hab.estado_habitacion.descripcion.toLowerCase()}: no se puede reabrir`);
+      const ventana = new Date(ahora.getTime() + 2 * 3_600_000);
+      await tx.estancia.update({
+        where: { id: e.id },
+        data: { estado: 'ACTIVA', checkout_at: null, usuario_checkout_id: null, checkout_previsto: e.checkout_previsto > ventana ? e.checkout_previsto : ventana },
+      });
+      await this.cambiarEstadoHabitacion(tx, e.habitacion_id, 'OCUPADA', actor.sub, `Check-out reabierto: ${motivo}`);
+      const reserva = e.reserva_habitacion?.reserva;
+      if (reserva) await tx.reserva.updateMany({ where: { id: reserva.id, estado: 'FINALIZADA' }, data: { estado: 'EN_CURSO' } });
+      await this.auditoria.registrar(tx, { accion: 'estancia.reabrir', tabla: 'estancia', registroId: e.id, antes: { estado: 'FINALIZADA', checkout: e.checkout_at }, despues: { estado: 'ACTIVA', motivo } });
+    });
+    await this.avisos.avisar(actor.sucursalId, 'estado');
+    return this.vista(await this.buscar(actor.sucursalId, id));
+  }
+
+  /** Último check-out de la habitación en las últimas 24 h (para corregirlo desde el tablero). */
+  async ultimaFinalizada(sucursalId: number, habitacionId: number) {
+    const e = await this.prisma.estancia.findFirst({
+      where: { sucursal_id: sucursalId, habitacion_id: habitacionId, estado: 'FINALIZADA', checkout_at: { gte: new Date(Date.now() - 24 * 3_600_000) } },
+      orderBy: { checkout_at: 'desc' },
+      include: INCLUIR,
+    });
+    return e ? { ...this.vista(e), checkout: e.checkout_at } : null;
+  }
+
+  /**
+   * Quién autoriza: el mismo usuario si tiene el permiso; si no, un supervisor activo de la empresa con el permiso y
+   * su contraseña (se verifica como en el ingreso, sin abrir sesión).
+   */
+  private async autorizador(actor: UsuarioSesion, permiso: string, cred?: { usuario: string; clave: string } | null) {
+    if (actor.permisos.includes(permiso)) {
+      const u = await this.prisma.usuario.findUniqueOrThrow({ where: { id: actor.sub } });
+      return { username: u.username, nombre: `${u.nombres} ${u.apellidos}` };
+    }
+    if (!cred?.usuario || !cred.clave) throw new ForbiddenException({ message: 'Necesitas la autorización de un supervisor: su usuario y contraseña', codigo: 'REQUIERE_AUTORIZACION' });
+    const u = await this.prisma.usuario.findFirst({
+      where: { username: cred.usuario.trim(), empresa_id: actor.empresaId, activo: true },
+      include: { rol: { include: { rol_permiso: { include: { permiso: { select: { codigo: true } } } } } } },
+    });
+    const valida = u ? await argon2.verify(u.password_hash, cred.clave) : false;
+    if (!u || !valida || u.id === actor.sub) throw new ForbiddenException({ message: 'La autorización no es válida: revisa el usuario y la contraseña del supervisor', codigo: 'AUTORIZACION_INVALIDA' });
+    if (!u.rol.rol_permiso.some((rp) => rp.permiso.codigo === permiso)) throw new ForbiddenException({ message: `${u.nombres} no tiene permiso para autorizar esto`, codigo: 'AUTORIZACION_INVALIDA' });
+    return { username: u.username, nombre: `${u.nombres} ${u.apellidos}` };
   }
 
   private async buscar(sucursalId: number, id: bigint | number, soloActiva = false): Promise<FilaEstancia> {

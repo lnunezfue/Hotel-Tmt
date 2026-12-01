@@ -40,6 +40,8 @@ export const ACCIONES_AUDITORIA = [
   'estancia.cargo',
   'estancia.cargo_anulado',
   'estancia.cobro',
+  'estancia.anular',
+  'estancia.reabrir',
   'comprobante.emitir',
   'serie.crear',
   'serie.editar',
