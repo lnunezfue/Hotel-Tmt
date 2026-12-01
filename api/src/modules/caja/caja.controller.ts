@@ -22,6 +22,13 @@ export class CajaController {
     return this.caja.actual(u);
   }
 
+  /** Liquidación de las cajas cerradas (RF-REP-08). */
+  @RequierePermiso('caja.abrir', 'reporte.ver')
+  @Get('cierres')
+  cierres(@UsuarioActual() u: UsuarioSesion) {
+    return this.caja.cierres(u);
+  }
+
   @Get('metodos-pago')
   metodos() {
     return this.caja.metodos();

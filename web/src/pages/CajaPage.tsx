@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { Fragment, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import clsx from 'clsx';
 import { api, type EstadoCaja, type SesionCaja } from '../lib/api';
@@ -12,6 +12,67 @@ import { Aviso, Campo, Entrada, PanelLateral, Pildora, Selector } from '../compo
 
 const json = (cuerpo: unknown) => ({ method: 'POST', body: JSON.stringify(cuerpo) });
 interface FilaComprobante { id: number; tipo: string; numero: string; cliente: string; total: string; estadoSunat: string; hora: string }
+
+interface Cierre {
+  id: number; caja: string; usuario: string; apertura: string; cierre: string; montoApertura: string; ventas: string; operaciones: number;
+  porMetodo: Array<{ metodo: string; total: string }>; esperado: string | null; declarado: string | null; diferencia: string | null; observaciones: string | null;
+}
+
+const fechaHora = (iso: string) => new Date(iso).toLocaleString('es-PE', { timeZone: 'America/Lima', day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
+
+/** Liquidación de las últimas cajas cerradas (RF-REP-08): ventas por método y arqueo de cada turno. */
+function CierresRecientes() {
+  const q = useQuery({ queryKey: ['caja', 'cierres'], queryFn: () => api<Cierre[]>('/caja/cierres') });
+  const [abierto, setAbierto] = useState<number | null>(null);
+  if (!q.data?.length) return null;
+  return (
+    <Card className="flex min-w-0 flex-col gap-3 p-5">
+      <div>
+        <h2 className="text-lg font-semibold">Cierres recientes</h2>
+        <p className="text-xs text-tinta-suave">Liquidación por turno: lo vendido por método de pago y si el efectivo cuadró. Clic en una fila para ver el detalle.</p>
+      </div>
+      <div className="overflow-x-auto">
+        <table className="w-full min-w-[640px] text-sm">
+          <thead className="text-left text-xs text-tinta-suave">
+            <tr><th className="py-1.5">Turno</th><th>Responsable</th><th className="text-right">Ventas</th><th className="text-right">Efectivo esperado</th><th className="text-right">Contado</th><th className="text-right">Resultado</th></tr>
+          </thead>
+          <tbody>
+            {q.data.map((c) => {
+              const dif = Number(c.diferencia ?? 0);
+              return (
+                <Fragment key={c.id}>
+                  <tr className="cursor-pointer border-t border-borde hover:bg-fondo" onClick={() => setAbierto(abierto === c.id ? null : c.id)}>
+                    <td className="py-2"><div className="font-medium">{fechaHora(c.apertura)} → {fechaHora(c.cierre)}</div><div className="text-xs text-tinta-suave">{c.caja} · {c.operaciones} cobros</div></td>
+                    <td>{c.usuario}</td>
+                    <td className="text-right font-semibold tabular-nums">{soles(c.ventas)}</td>
+                    <td className="text-right tabular-nums">{c.esperado ? soles(c.esperado) : '—'}</td>
+                    <td className="text-right tabular-nums">{c.declarado ? soles(c.declarado) : '—'}</td>
+                    <td className="text-right">
+                      <Pildora className={dif === 0 ? 'bg-desocupada/10 text-desocupada' : dif < 0 ? 'bg-ocupada/10 text-ocupada' : 'bg-limpieza/10 text-limpieza'}>
+                        {dif === 0 ? '✓ Cuadró' : `${dif < 0 ? 'Faltó' : 'Sobró'} ${soles(Math.abs(dif))}`}
+                      </Pildora>
+                    </td>
+                  </tr>
+                  {abierto === c.id && (
+                    <tr className="bg-fondo">
+                      <td colSpan={6} className="px-3 py-3">
+                        <div className="flex flex-wrap gap-2 text-xs">
+                          <span className="rounded-full bg-white px-2 py-1">Apertura: <b>{soles(c.montoApertura)}</b></span>
+                          {c.porMetodo.map((m) => <span key={m.metodo} className="rounded-full bg-white px-2 py-1">{m.metodo}: <b>{soles(m.total)}</b></span>)}
+                          {c.observaciones && <span className="rounded-full bg-white px-2 py-1">Nota: {c.observaciones}</span>}
+                        </div>
+                      </td>
+                    </tr>
+                  )}
+                </Fragment>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    </Card>
+  );
+}
 
 /** Caja de recepción: apertura, cobros del turno, gastos y cierre con arqueo (spec S-07 §5). */
 export function CajaPage() {
@@ -147,6 +208,7 @@ export function CajaPage() {
         </div>
       )}
 
+      <CierresRecientes />
       <PanelLateral titulo="Comprobante" abierto={verComp !== null} onCerrar={() => setVerComp(null)}>
         {verComp !== null && (
           <div className="flex flex-col gap-3">

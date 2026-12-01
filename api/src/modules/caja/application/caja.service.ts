@@ -67,6 +67,41 @@ export class CajaService {
     };
   }
 
+  /**
+   * Liquidación de las últimas cajas cerradas de la sucursal (RF-REP-08): quién la tuvo, cuánto vendió por método de
+   * pago, el efectivo que el sistema esperaba, lo que se contó y la diferencia.
+   */
+  async cierres(actor: UsuarioSesion, limite = 15) {
+    const sesiones = await this.prisma.caja_sesion.findMany({
+      where: { estado: 'CERRADA', caja: { sucursal_id: actor.sucursalId } },
+      orderBy: { fecha_cierre: 'desc' },
+      take: limite,
+      include: {
+        caja: { select: { nombre: true } },
+        usuario: { select: { nombres: true, apellidos: true } },
+        caja_movimiento: { select: { monto: true, metodo_pago: { select: { descripcion: true } }, concepto_movimiento: { select: { codigo: true, tipo_movimiento: { select: { signo: true } } } } } },
+      },
+    });
+    return sesiones.map((s) => {
+      const metodos = new Map<string, number>();
+      let ventas = 0;
+      let operaciones = 0;
+      for (const m of s.caja_movimiento) {
+        if (m.concepto_movimiento.tipo_movimiento.signo < 0) continue;
+        metodos.set(m.metodo_pago.descripcion, (metodos.get(m.metodo_pago.descripcion) ?? 0) + Number(m.monto));
+        if (m.concepto_movimiento.codigo === 'VENTA') { ventas += Number(m.monto); operaciones += 1; }
+      }
+      return {
+        id: Number(s.id), caja: s.caja.nombre, usuario: `${s.usuario.nombres} ${s.usuario.apellidos}`,
+        apertura: s.fecha_apertura, cierre: s.fecha_cierre, montoApertura: s.monto_apertura.toFixed(2),
+        ventas: ventas.toFixed(2), operaciones,
+        porMetodo: [...metodos.entries()].sort((a, b) => b[1] - a[1]).map(([metodo, total]) => ({ metodo, total: total.toFixed(2) })),
+        esperado: s.monto_cierre_sistema?.toFixed(2) ?? null, declarado: s.monto_cierre_declarado?.toFixed(2) ?? null, diferencia: s.diferencia?.toFixed(2) ?? null,
+        observaciones: s.observaciones,
+      };
+    });
+  }
+
   async resumen(sesionId: bigint) {
     const s = await this.prisma.caja_sesion.findUniqueOrThrow({
       where: { id: sesionId },
