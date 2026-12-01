@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import clsx from 'clsx';
 import type { PasoRecorrido } from './servidor';
-import { useSesion } from '../features/auth/sesion';
+import { puede, useSesion } from '../features/auth/sesion';
 
 /** El proceso de un día en el hotel, en el orden en que ocurre. */
 const PASOS: Array<{ id: PasoRecorrido; titulo: string; como: string; ir: string; boton: string }> = [
@@ -22,13 +22,18 @@ const PASOS: Array<{ id: PasoRecorrido; titulo: string; como: string; ir: string
 export function AvisoDemo() {
   const qc = useQueryClient();
   const [hecho, setHecho] = useState<Partial<Record<PasoRecorrido, boolean>>>({});
-  const [abierto, setAbierto] = useState(() => {
+  const { data: sesion } = useSesion();
+  // Lo que eligió quien mira la demo; si no eligió, abierto solo para recepción en pantalla grande
+  // (gerencia entra a su panel y el recorrido no debe taparlo)
+  const [eleccion, setEleccion] = useState<boolean | null>(() => {
     try {
-      return localStorage.getItem('hotel-demo-recorrido') !== 'cerrado' && window.innerWidth >= 768;
+      const v = localStorage.getItem('hotel-demo-recorrido');
+      return v === 'abierto' ? true : v === 'cerrado' ? false : null;
     } catch {
-      return window.innerWidth >= 768;
+      return null;
     }
   });
+  const abierto = eleccion ?? (window.innerWidth >= 768 && puede(sesion, 'estancia.checkin'));
   useEffect(() => {
     let vivo = true;
     const leer = async () => {
@@ -43,7 +48,7 @@ export function AvisoDemo() {
     };
   }, []);
   const alternar = () => {
-    setAbierto(!abierto);
+    setEleccion(!abierto);
     try {
       localStorage.setItem('hotel-demo-recorrido', abierto ? 'cerrado' : 'abierto');
     } catch {
@@ -57,13 +62,12 @@ export function AvisoDemo() {
     location.hash = '#/';
     location.reload();
   }
-  const { data: sesion } = useSesion();
   const hechos = PASOS.filter((p) => hecho[p.id]).length;
   const siguiente = PASOS.find((p) => !hecho[p.id]);
   if (!sesion) return null;
 
   return (
-    <div className="fixed bottom-3 left-3 z-30 w-[min(360px,calc(100vw-24px))] overflow-hidden rounded-xl bg-tinta text-white shadow-2xl print:hidden">
+    <div className="fixed bottom-3 left-3 z-30 lg:left-[252px] w-[min(360px,calc(100vw-24px))] overflow-hidden rounded-xl bg-tinta text-white shadow-2xl print:hidden">
       <button onClick={alternar} className="flex w-full items-center justify-between gap-3 px-4 py-2.5 text-left" aria-expanded={abierto}>
         <span>
           <span className="block text-sm font-semibold">Recorrido guiado · {hechos}/{PASOS.length}</span>
