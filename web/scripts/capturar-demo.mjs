@@ -68,6 +68,9 @@ for (const h of rutas['/hospedaje/tablero'].pisos.flatMap((p) => p.habitaciones)
   if (u?.id) ultimas[h.id] = { ...u, cuenta: (await admin(`/estancias/${u.id}`).catch(() => null))?.cuenta ?? null };
 }
 
+// Libro de huéspedes de 60 días (la API admite hasta 31 por consulta)
+const libro = [...(await admin(`/libro-huespedes?desde=${enDias(-59)}&hasta=${enDias(-30)}`)), ...(await admin(`/libro-huespedes?desde=${enDias(-29)}&hasta=${hoy}`))];
+
 // Panel gerencial: cada periodo rápido de la pantalla, para todas las sucursales y para cada una
 const primero = `${hoy.slice(0, 8)}01`;
 const finMesAnterior = new Date(Date.parse(`${primero}T00:00:00Z`) - 86_400_000).toISOString().slice(0, 10);
@@ -112,7 +115,7 @@ for (const [k, v] of Object.entries(consultas)) {
 const foto = {
   capturado: new Date().toISOString(), hoy,
   me: { admin: await admin('/auth/me'), recepcion1: await recepcion('/auth/me'), gerencia: await gerencia('/auth/me') },
-  rutas, clientes, estancias, reportes, ventas, comprobantes, consultas, sesiones, liquidaciones, ultimas,
+  rutas, clientes, estancias, reportes, ventas, comprobantes, consultas, sesiones, liquidaciones, ultimas, libro,
 };
 writeFileSync(SALIDA, `${JSON.stringify(foto, null, 1)}\n`);
 console.log(`Foto guardada en ${SALIDA}: ${estancias.length} estadías, ${clientes.length} clientes, ${rutas['/reservas'].length} reservas, ${Object.keys(reportes).length} resúmenes, ${ventas.length} ventas, ${Object.keys(consultas).length} consultas, ${sesiones.length} turnos de caja.`);

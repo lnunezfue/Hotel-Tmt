@@ -90,6 +90,8 @@ interface Datos {
   salidas: Record<number, { estancia: EstanciaDemo; checkout: string }>;
   /** Comprobantes de la foto anulados en la demo. */
   anulados: number[];
+  /** Estadías terminadas en la demo (para el libro de huéspedes). */
+  terminadas: Array<{ estancia: EstanciaDemo; habitacion: string; salida: string }>;
   ultimoCierre: null | { id: number; cierre: string; esperado: string; declarado: string; diferencia: string; usuario: string };
   comprobantes: Comprobante[];
   correlativos: Record<string, number>;
@@ -109,7 +111,9 @@ type Foto = typeof foto & {
   sesiones: FilaSesion[];
   liquidaciones: Record<string, Liquidacion>;
   ultimas: Record<string, (Estancia & { checkout: string }) | null>;
+  libro: FilaLibroFoto[];
 };
+interface FilaLibroFoto { estanciaId: number; entrada: string; salida: string | null; habitacion: string; huesped: string; documento: string; nacionalidad: string; fechaNacimiento: string | null; sexo: string | null; procedencia: string | null; destino: string | null; motivoViaje: string | null; titular: boolean }
 const F = foto as unknown as Foto;
 const R = <T,>(ruta: string) => F.rutas[ruta] as T;
 const DIA_MS = 86_400_000;
@@ -177,6 +181,7 @@ function inicial(): Datos {
       },
     }])),
     anulados: [],
+    terminadas: [],
     comprobantes: [],
     // Las boletas del pago adelantado de la foto ya usaron sus números
     correlativos: { B001: pagados.filter((c) => c.numero.startsWith('B001')).length },
@@ -365,7 +370,10 @@ function cuenta(grupo: Hab[]) {
 function cerrarGrupo(grupo: Hab[], motivo: string) {
   const reservaId = grupo[0].estancia?.reservaId;
   for (const g of grupo) {
-    if (g.estancia) db.salidas[g.id] = { estancia: g.estancia, checkout: new Date().toISOString() };
+    if (g.estancia) {
+      db.salidas[g.id] = { estancia: g.estancia, checkout: new Date().toISOString() };
+      db.terminadas.push({ estancia: g.estancia, habitacion: g.numero, salida: new Date().toISOString() });
+    }
     g.estancia = null;
     cambiarEstado(g, 'LIMPIEZA', motivo);
   }
@@ -661,6 +669,7 @@ function anularIngreso(h: Hab, b: Record<string, unknown>) {
   for (const d of devoluciones) movimientoCaja('DEVOLUCION', d.metodoId, d.monto, `Check-in anulado · hab. ${h.numero} · ${e.pagos.map((p) => p.numero).join(', ')}`);
   const r = db.reservas.find((x) => x.id === e.reservaId);
   if (r && !db.habs.some((x) => x !== h && x.estancia?.reservaId === r.id)) Object.assign(r, { estado: 'CANCELADA', motivoCancelacion: `Check-in anulado: ${motivo}`, canceladaPor: db.usuario, canceladaEn: new Date().toISOString() });
+  db.terminadas.push({ estancia: e, habitacion: h.numero, salida: new Date().toISOString() });
   h.estancia = null;
   cambiarEstado(h, 'LIMPIEZA', `Check-in anulado (autorizó ${quien}): ${motivo}`);
   marcar('anulacion');
@@ -686,6 +695,7 @@ function reabrirSalida(idE: number, b: Record<string, unknown>) {
   if (!['LIMPIEZA', 'DESOCUPADA'].includes(h.estado)) return error(409, `La habitación está ${h.estado.toLowerCase()}: no se puede reabrir`);
   h.estancia = { ...s.estancia, salidaPrevista: new Date(Math.max(Date.parse(s.estancia.salidaPrevista), Date.now() + 2 * 3_600_000)).toISOString() };
   delete db.salidas[h.id];
+  db.terminadas = db.terminadas.filter((t) => t.estancia.id !== idE);
   cambiarEstado(h, 'OCUPADA', `Check-out corregido: ${motivo}`);
   const r = db.reservas.find((x) => x.id === h.estancia!.reservaId);
   if (r?.estado === 'FINALIZADA') r.estado = 'EN_CURSO';
@@ -726,7 +736,7 @@ function liquidacionDemo(c: CajaDemo, cierre: null | { fecha: string; conteo: Ar
   let consumos = 0;
   for (const x of comps.filter((y) => y.estadoSunat !== 'ANULADO')) for (const l of x.lineas) if (l.descripcion.startsWith('Hospedaje')) hospedaje += cent(l.total); else consumos += cent(l.total);
   const series = new Map<string, Comprobante[]>();
-  for (const x of [...comps].reverse()) series.set(x.numero.slice(0, 4), [...(series.get(x.numero.slice(0, 4)) ?? []), x]);
+  for (const x of comps) series.set(x.numero.slice(0, 4), [...(series.get(x.numero.slice(0, 4)) ?? []), x]);
   const nombreTipo: Record<string, string> = { BOLETA: 'Boleta de venta electrónica', FACTURA: 'Factura electrónica', INTERNO: 'Comprobante interno (no tributario)' };
   return {
     ...s, ciego: false, estado: cierre ? 'CERRADA' : 'ABIERTA',
@@ -747,7 +757,7 @@ function liquidacionDemo(c: CajaDemo, cierre: null | { fecha: string; conteo: Ar
       serie, tipo: nombreTipo[xs[0].tipo] ?? xs[0].tipo, desde: xs[0].numero, hasta: xs[xs.length - 1].numero, cantidad: xs.length,
       anulados: xs.filter((x) => x.estadoSunat === 'ANULADO').length, total: soles(xs.filter((x) => x.estadoSunat !== 'ANULADO').reduce((a, x) => a + cent(x.total), 0)),
     })),
-    comprobantes: [...comps].reverse().map((x) => ({ id: x.id, numero: x.numero, tipo: nombreTipo[x.tipo] ?? x.tipo, cliente: x.cliente.nombre, total: x.total, estado: x.estadoSunat, hora: x.hora.slice(0, 5) })),
+    comprobantes: comps.map((x) => ({ id: x.id, numero: x.numero, tipo: nombreTipo[x.tipo] ?? x.tipo, cliente: x.cliente.nombre, total: x.total, estado: x.estadoSunat, hora: x.hora.slice(0, 5) })),
     revision: cierre ? { estado: 'PENDIENTE', revisor: null, fecha: null, comentario: null, puedoRevisar: false } : null,
   };
 }
@@ -795,6 +805,33 @@ function capturada(ruta: string, q: URLSearchParams): unknown {
     if (v) return correrFechas(v, d);
   }
   return undefined;
+}
+
+/** Libro de huéspedes: los que entraron en el rango, estén o no todavía (como la API). Historia de la foto + la demo. */
+function libroHuespedes(q: URLSearchParams): FilaLibroFoto[] {
+  const desde = q.get('desde') ?? hoyLima();
+  const hasta = q.get('hasta') ?? hoyLima();
+  if (hasta < desde) return error(400, 'La fecha final es anterior a la inicial');
+  if (sumarDias(desde, 31) <= hasta) return error(400, 'El rango admite hasta 31 días');
+  const filas = (e: EstanciaDemo, habitacion: string, salidaE: string | null): FilaLibroFoto[] => e.huespedes.map((x) => {
+    const foto = (F.libro ?? []).find((f) => f.documento === x.documento);
+    return {
+      estanciaId: e.id, entrada: e.checkin, salida: salidaE, habitacion, huesped: x.nombre, documento: x.documento,
+      nacionalidad: foto?.nacionalidad ?? (db.clientes.find((c) => c.id === x.id)?.pais === 'PE' ? 'Perú' : db.clientes.find((c) => c.id === x.id)?.pais ?? 'Perú'),
+      fechaNacimiento: foto?.fechaNacimiento ?? null, sexo: foto?.sexo ?? null, procedencia: e.procedencia, destino: e.destino ?? null, motivoViaje: e.motivoViaje ?? null, titular: x.titular,
+    };
+  });
+  const demo = [
+    ...db.habs.filter((h) => h.estancia).flatMap((h) => filas(h.estancia!, h.numero, null)),
+    ...db.terminadas.flatMap((t) => filas(t.estancia, t.habitacion, t.salida)),
+  ];
+  const ids = new Set(demo.map((f) => f.estanciaId));
+  const ms = Date.now() - Date.parse(F.capturado);
+  const mover = (iso: string | null) => (iso ? new Date(Date.parse(iso) + ms).toISOString() : null);
+  const historia = (F.libro ?? []).filter((f) => !ids.has(f.estanciaId)).map((f) => ({ ...f, entrada: mover(f.entrada)!, salida: mover(f.salida) }));
+  return [...historia, ...demo]
+    .filter((f) => fechaDe(f.entrada) >= desde && fechaDe(f.entrada) <= hasta)
+    .sort((a, b) => a.entrada.localeCompare(b.entrada) || a.estanciaId - b.estanciaId || Number(b.titular) - Number(a.titular));
 }
 
 const SOLO_SISTEMA = 'En la demostración web esta acción no se guarda. Pruébala en el sistema instalado.';
@@ -949,13 +986,7 @@ export async function responder<T>(rutaCompleta: string, init: RequestInit): Pro
         direccion: null, fechaNacimiento: null, sexo: null, email: null, observaciones: null, activo: true,
       });
     }
-    if (ruta === '/libro-huespedes') {
-      return salida(db.habs.filter((h) => h.estancia).flatMap((h) => h.estancia!.huespedes.map((x) => ({
-        estanciaId: h.estancia!.id, entrada: h.estancia!.checkin, salida: null, habitacion: h.numero, huesped: x.nombre, documento: x.documento,
-        nacionalidad: 'Perú', fechaNacimiento: null, sexo: null, procedencia: h.estancia!.procedencia, destino: h.estancia!.destino ?? null,
-        motivoViaje: h.estancia!.motivoViaje ?? null, titular: x.titular,
-      }))));
-    }
+    if (ruta === '/libro-huespedes') return salida(libroHuespedes(q));
     if (ruta === '/hospedaje/tarifas/vigente') {
       const p = precio(Number(q.get('tipoId')), Number(q.get('canalId')), Number(q.get('turnoId')));
       return p ? salida({ precio: p, moneda: 'PEN', simbolo: 'S/' }) : error(404, 'No hay una tarifa vigente para esa combinación y fecha');
