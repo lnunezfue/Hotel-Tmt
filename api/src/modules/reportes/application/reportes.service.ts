@@ -33,9 +33,9 @@ export class ReportesService {
   private async datos(sucursales: number[], r: Rango, ahora: Date) {
     const [comprobantes, estancias] = await Promise.all([
       this.prisma.comprobante.findMany({
-        where: { sucursal_id: { in: sucursales }, fecha_emision: { gte: new Date(`${fechaLima(r.inicio)}T00:00:00Z`), lt: new Date(`${fechaLima(r.fin)}T00:00:00Z`) } },
+        where: { sucursal_id: { in: sucursales }, fecha_emision: { gte: new Date(`${fechaLima(r.inicio)}T00:00:00Z`), lte: new Date(`${fechaLima(new Date(r.fin.getTime() - 1))}T00:00:00Z`) } },
         select: {
-          sucursal_id: true, total: true, estado_sunat: true, fecha_emision: true,
+          sucursal_id: true, total: true, estado_sunat: true, fecha_emision: true, hora_emision: true,
           tipo_comprobante: { select: { codigo: true, descripcion: true } },
           comprobante_detalle: { select: { total: true, unidad_medida: { select: { codigo_sunat: true } } } },
           comprobante_pago: { select: { monto: true, metodo_pago: { select: { descripcion: true } } } },
@@ -50,11 +50,14 @@ export class ReportesService {
         },
       }),
     ]);
-    const validos = comprobantes.filter((c) => c.estado_sunat !== 'ANULADO');
+    // Hora de emisión como instante (fecha y hora de Lima): el periodo puede cortarse a una hora (comparar hoy con ayer a la misma hora)
+    const emitido = (c: (typeof comprobantes)[number]) => Date.parse(`${c.fecha_emision.toISOString().slice(0, 10)}T${c.hora_emision.toISOString().slice(11, 19)}Z`) + 5 * 3_600_000;
+    const enRango = comprobantes.filter((c) => emitido(c) >= r.inicio.getTime() && emitido(c) < r.fin.getTime());
+    const validos = enRango.filter((c) => c.estado_sunat !== 'ANULADO');
     // Una estadía en curso ocupa hasta ahora
     const fin = (e: (typeof estancias)[number]) => e.checkout_at ?? (e.checkout_previsto < ahora ? e.checkout_previsto : ahora);
     const delPeriodo = estancias.filter((e) => e.checkin_at >= r.inicio);
-    return { comprobantes, validos, estancias, delPeriodo, fin };
+    return { comprobantes: enRango, validos, estancias, delPeriodo, fin };
   }
 
   private medir(d: Awaited<ReturnType<ReportesService['datos']>>, r: Rango, habitaciones: number): Medida {
@@ -84,11 +87,16 @@ export class ReportesService {
     if (q.sucursal !== 'todas' && !alcance.some((s) => s.id === q.sucursal)) throw new ForbiddenException('No tienes asignada esa sucursal');
     const ids = q.sucursal === 'todas' ? alcance.map((s) => s.id) : [q.sucursal];
     const ahora = new Date();
-    const ant = periodoAnterior(r);
+    // Si el periodo llega a hoy, se mide hasta ahora y el anterior se corta a la misma hora: el día en curso no se
+    // compara contra días completos
+    const corte = ahora < r.fin ? ahora : null;
+    const medido: Rango = corte ? { inicio: r.inicio, fin: corte, dias: (corte.getTime() - r.inicio.getTime()) / 86_400_000 } : r;
+    const antCompleto = periodoAnterior(r);
+    const ant: Rango = corte ? { inicio: antCompleto.inicio, fin: new Date(antCompleto.inicio.getTime() + (corte.getTime() - r.inicio.getTime())), dias: medido.dias } : antCompleto;
     const habitaciones = await this.prisma.habitacion.groupBy({ by: ['sucursal_id'], where: { sucursal_id: { in: ids }, activo: true }, _count: { _all: true } });
     const habsDe = (suc: number[]) => habitaciones.filter((h) => suc.includes(h.sucursal_id)).reduce((s, h) => s + h._count._all, 0);
-    const [actual, anterior] = await Promise.all([this.datos(ids, r, ahora), this.datos(ids, ant, ahora)]);
-    const iActual = indicadores(this.medir(actual, r, habsDe(ids)));
+    const [actual, anterior] = await Promise.all([this.datos(ids, medido, ahora), this.datos(ids, ant, ahora)]);
+    const iActual = indicadores(this.medir(actual, medido, habsDe(ids)));
     const iAnterior = indicadores(this.medir(anterior, ant, habsDe(ids)));
     const comparar = Object.fromEntries(Object.keys(iActual).map((k) => [k, variacion(iActual[k as keyof typeof iActual], iAnterior[k as keyof typeof iAnterior])]));
 
@@ -113,7 +121,7 @@ export class ReportesService {
     const porSucursal = await Promise.all(
       alcance.filter((s) => ids.includes(s.id)).map(async (s) => {
         const d = { ...actual, validos: actual.validos.filter((c) => c.sucursal_id === s.id), estancias: actual.estancias.filter((e) => e.sucursal_id === s.id), delPeriodo: actual.delPeriodo.filter((e) => e.sucursal_id === s.id) };
-        const i = indicadores(this.medir(d, r, habsDe([s.id])));
+        const i = indicadores(this.medir(d, medido, habsDe([s.id])));
         return { id: s.id, nombre: s.nombre, habitaciones: habsDe([s.id]), ventas: soles(i.ventas), estadias: i.estadias, ocupacion: i.ocupacion, tarifaMedia: soles(i.tarifaMedia), revpar: soles(i.revpar) };
       }),
     );
@@ -124,7 +132,12 @@ export class ReportesService {
 
     const aSoles = (x: { clave: string; total: number; cantidad: number }) => ({ nombre: x.clave, total: soles(x.total), cantidad: x.cantidad });
     return {
-      periodo: { desde: q.desde, hasta: q.hasta, dias: r.dias, anterior: { desde: fechaLima(ant.inicio), hasta: fechaLima(new Date(ant.fin.getTime() - 1)) } },
+      periodo: {
+        desde: q.desde, hasta: q.hasta, dias: r.dias,
+        anterior: { desde: fechaLima(ant.inicio), hasta: fechaLima(new Date(ant.fin.getTime() - 1)) },
+        // Hora de Lima a la que se cortan ambos periodos (null si el periodo ya terminó)
+        corte: corte ? new Date(corte.getTime() - 5 * 3_600_000).toISOString().slice(11, 16) : null,
+      },
       sucursal: q.sucursal,
       sucursales: alcance,
       generado: ahora.toISOString(),

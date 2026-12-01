@@ -11,7 +11,7 @@ import { diaCorto, hoyLima, sumarDias } from '../features/reservas/fechas';
 /** Respuesta de GET /reportes/resumen (spec 2026-11-30 · panel gerencial). */
 interface Fila { nombre: string; total: string; cantidad: number }
 interface Resumen {
-  periodo: { desde: string; hasta: string; dias: number; anterior: { desde: string; hasta: string } };
+  periodo: { desde: string; hasta: string; dias: number; anterior: { desde: string; hasta: string }; corte?: string | null };
   sucursal: 'todas' | number;
   sucursales: Array<{ id: number; nombre: string }>;
   generado: string;
@@ -184,7 +184,8 @@ export function GerenciaPage() {
   });
   const r = q.data;
   const nombreSucursal = sucursal === 'todas' ? 'Todas las sucursales' : (r?.sucursales.find((s) => s.id === sucursal)?.nombre ?? '');
-  const contra = r ? rangoTexto(r.periodo.anterior.desde, r.periodo.anterior.hasta) : '';
+  // Con el día en curso, ambos periodos se cortan a la misma hora
+  const contra = r ? `${rangoTexto(r.periodo.anterior.desde, r.periodo.anterior.hasta)}${r.periodo.corte ? ` a las ${r.periodo.corte}` : ''}` : '';
   const serie = useMemo(() => r?.serieDiaria.map((d) => ({ ...d, valor: Number(d.ventas), etiqueta: r.periodo.dias > 1 ? `${diaCorto(d.fecha).dia}` : '' })) ?? [], [r]);
   const pico = r ? [...r.llegadasPorHora].sort((a, b) => b.estadias - a.estadias)[0] : null;
   const mejorDia = serie.length > 1 ? [...serie].sort((a, b) => b.valor - a.valor)[0] : null;
@@ -197,6 +198,7 @@ export function GerenciaPage() {
           <h1 className="text-2xl font-bold tracking-tight">Panel gerencial</h1>
           <p className="mt-1 text-sm text-tinta-suave">
             {nombreSucursal} · {r ? rangoTexto(r.periodo.desde, r.periodo.hasta) : '…'}
+            {r?.periodo.corte && ` (hasta las ${r.periodo.corte})`}
             {r && ` · ${r.indicadores.habitaciones} habitaciones`}
           </p>
         </div>
@@ -348,7 +350,7 @@ export function GerenciaPage() {
               </Card>
             )}
           </div>
-          <p className="text-xs text-tinta-suave">Actualizado {new Date(r.generado).toLocaleString('es-PE', { timeZone: 'America/Lima', dateStyle: 'medium', timeStyle: 'short' })} · Las variaciones comparan con {contra}, un periodo del mismo largo.</p>
+          <p className="text-xs text-tinta-suave">Actualizado {new Date(r.generado).toLocaleString('es-PE', { timeZone: 'America/Lima', dateStyle: 'medium', timeStyle: 'short' })} · Las variaciones comparan con {contra}, un periodo del mismo largo{r.periodo.corte ? ' y cortado a la misma hora' : ''}.</p>
         </div>
       )}
     </div>
