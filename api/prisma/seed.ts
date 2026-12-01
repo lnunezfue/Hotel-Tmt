@@ -11,6 +11,7 @@ import { distribucionInicial } from '../src/modules/hospedaje/domain/plano';
 import { codigoReserva, fechaLima, rangoPorNoches } from '../src/modules/reservas/domain/reserva';
 import { FRANJAS_SUGERIDAS, salidaNoche } from '../src/modules/hospedaje/domain/operacion';
 import { desglosarIgv, montoEnLetras } from '../src/modules/estancias/domain/cobro';
+import { sembrarHistorial } from './seed-historial';
 
 const url = new URL(process.env.DATABASE_URL ?? '');
 const prisma = new PrismaClient({
@@ -38,6 +39,8 @@ async function main() {
   ];
   for (const p of extra) await prisma.permiso.upsert({ where: { codigo: p.codigo }, update: {}, create: p });
   await prisma.rol.upsert({ where: { nombre: 'LIMPIEZA' }, update: {}, create: { nombre: 'LIMPIEZA', descripcion: 'Solo cambia el estado de habitaciones' } });
+  // Gerencia: supervisión consolidada de todas las sucursales (DT-001 §01, actor «Gerencia»)
+  await prisma.rol.upsert({ where: { nombre: 'GERENCIA' }, update: {}, create: { nombre: 'GERENCIA', descripcion: 'Indicadores y reportes de todas las sucursales' } });
 
   const permisos = await prisma.permiso.findMany();
   const pid = (c: string) => permisos.find((p) => p.codigo === c)!.id;
@@ -50,6 +53,7 @@ async function main() {
     ALMACEN: ['compra.registrar', 'reporte.ver'],
     CONTADOR: ['reporte.ver', 'comprobante.anular'],
     LIMPIEZA: ['habitacion.cambiar_estado'],
+    GERENCIA: ['reporte.ver', 'reserva.ver'],
   };
   await prisma.rol_permiso.deleteMany();
   await prisma.rol_permiso.createMany({
@@ -69,6 +73,7 @@ async function main() {
     { username: 'recepcion2', nombres: 'María', apellidos: 'Condori Ticona', rol: 'RECEPCIONISTA', suc: [alto.id] },
     { username: 'caja1', nombres: 'Jorge', apellidos: 'Ramos Vargas', rol: 'CAJERO', suc: [centro.id, alto.id] },
     { username: 'limpieza1', nombres: 'Rosa', apellidos: 'Huanca Choque', rol: 'LIMPIEZA', suc: [centro.id] },
+    { username: 'gerencia', nombres: 'Ricardo', apellidos: 'Salinas Paredes', rol: 'GERENCIA', suc: [centro.id, alto.id] },
   ];
   const creados: Record<string, number> = {};
   for (const u of usuarios) {
@@ -337,8 +342,15 @@ async function main() {
     })),
   });
 
-  // Boletas de lo cobrado al ingreso en el turno anterior (su caja ya se cerró)
+  // 60 días de historia para el panel gerencial y los reportes (termina antes de las estadías en curso)
+  const historia = await sembrarHistorial(prisma, {
+    empresaId: empresa.id, centroId: centro.id, altoId: alto.id, usuarios: { recepcion1: creados.recepcion1, recepcion2: creados.recepcion2 },
+    canales, turnos, dias: 60, hasta: new Date(ahora - h(4)),
+  });
+
+  // Boletas de lo cobrado al ingreso en el turno anterior (su caja ya se cerró); siguen la numeración de la historia
   const boleta = await prisma.serie.findFirstOrThrow({ where: { sucursal_id: centro.id, tipo_comprobante_id: tcid('BOLETA') } });
+  const yaEmitidas = boleta.correlativo_actual;
   const [zz, afecto, metodos] = await Promise.all([
     prisma.unidad_medida.findFirstOrThrow({ where: { codigo_sunat: 'ZZ' } }),
     prisma.tipo_afectacion_igv.findFirstOrThrow({ where: { codigo_sunat: '10' } }),
@@ -351,7 +363,7 @@ async function main() {
     const unidad = p.horas === 24 ? `${p.cantidad} ${p.cantidad === 1 ? 'noche' : 'noches'}` : `${p.cantidad} × turno de ${p.horas} h`;
     await prisma.comprobante.create({
       data: {
-        sucursal_id: centro.id, serie_id: boleta.id, tipo_comprobante_id: tcid('BOLETA'), serie: boleta.serie, numero: n + 1,
+        sucursal_id: centro.id, serie_id: boleta.id, tipo_comprobante_id: tcid('BOLETA'), serie: boleta.serie, numero: yaEmitidas + n + 1,
         fecha_emision: new Date(`${lima.slice(0, 10)}T00:00:00Z`), hora_emision: new Date(`1970-01-01T${lima.slice(11, 19)}Z`),
         cliente_id: p.cliente.id, cliente_tipo_doc: p.cliente.tipo_documento_id === dni.id ? '1' : '7', cliente_num_doc: p.cliente.numero_documento,
         cliente_nombre: `${p.cliente.nombres} ${p.cliente.apellidos}`, moneda_id: pen.id, estancia_id: p.estanciaId,
@@ -367,8 +379,9 @@ async function main() {
       },
     });
   }
-  if (pagadas.length) await prisma.serie.update({ where: { id: boleta.id }, data: { correlativo_actual: pagadas.length } });
+  if (pagadas.length) await prisma.serie.update({ where: { id: boleta.id }, data: { correlativo_actual: yaEmitidas + pagadas.length } });
 
+  console.log(`Historia: ${historia.estadias} estadías y ${historia.cajas} cajas cerradas en 60 días.`);
   console.log(`Datos de ejemplo cargados. Usuarios: ${usuarios.map((u) => u.username).join(', ')} · contraseña: ${CLAVE_DEMO}`);
 }
 
