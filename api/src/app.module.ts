@@ -11,6 +11,7 @@ import { CajaModule } from './modules/caja/caja.module';
 import { EstanciasModule } from './modules/estancias/estancias.module';
 import { FacturacionModule } from './modules/facturacion/facturacion.module';
 import { ReportesModule } from './modules/reportes/reportes.module';
+import { GerenciaModule } from './modules/gerencia/gerencia.module';
 import { VentasModule } from './modules/ventas/ventas.module';
 import { HealthController } from './health.controller';
 
@@ -28,6 +29,7 @@ import { HealthController } from './health.controller';
     EstanciasModule,
     FacturacionModule,
     ReportesModule,
+    GerenciaModule,
     VentasModule,
   ],
   controllers: [HealthController],

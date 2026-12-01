@@ -5,7 +5,7 @@ import clsx from 'clsx';
 import { api, type Cliente, type EstadoReserva, type Reserva, type Tablero } from '../lib/api';
 import { puede, useSesion } from '../features/auth/sesion';
 import { soles } from '../features/hospedaje/formato';
-import { diaCorto, fechaDe, horaLima, hoyLima, posicionEnDias, sumarDias } from '../features/reservas/fechas';
+import { diaCorto, fechaDe, horaCorta, horaLima, hoyLima, posicionEnDias, sumarDias } from '../features/reservas/fechas';
 import { ElegirHuesped, PanelNuevaReserva, type InicialReserva } from '../features/reservas/PanelNuevaReserva';
 import { CajonEstancia } from '../features/estancias/Cajones';
 import { useOperacion } from '../features/hospedaje/operacion';
@@ -188,7 +188,13 @@ export function ReservasPage() {
   const hoy = hoyLima();
   const [inicio, setInicio] = useState(sumarDias(hoy, -1));
   const fin = sumarDias(inicio, DIAS - 1);
-  const reservas = useQuery({ queryKey: ['reservas', 'lista', inicio, fin], queryFn: () => api<Reserva[]>(`/reservas?desde=${inicio}&hasta=${fin}`), refetchInterval: 30_000 });
+  // Un hotel que vende por horas (con franjas de salida) abre en la vista del día por horas
+  const op = useOperacion().data;
+  const [vistaElegida, setVista] = useState<'dia' | 'semanas' | null>(null);
+  const vista = vistaElegida ?? (op?.franjas.length ? 'dia' : 'semanas');
+  const [dia, setDia] = useState(hoy);
+  const [desdeQ, hastaQ] = vista === 'dia' ? [sumarDias(dia, -1), sumarDias(dia, 1)] : [inicio, fin];
+  const reservas = useQuery({ queryKey: ['reservas', 'lista', desdeQ, hastaQ], queryFn: () => api<Reserva[]>(`/reservas?desde=${desdeQ}&hasta=${hastaQ}`), refetchInterval: 30_000 });
   const tablero = useQuery({ queryKey: ['tablero'], queryFn: () => api<Tablero>('/hospedaje/tablero') });
   const [nueva, setNueva] = useState<InicialReserva | null>(null);
   const [selId, setSelId] = useState<number | null>(null);
@@ -204,11 +210,20 @@ export function ReservasPage() {
   const pendientes = (reservas.data ?? []).filter((r) => r.estado === 'PENDIENTE').length;
   const ingresos = (reservas.data ?? []).filter((r) => r.estado !== 'NO_SHOW').reduce((s, r) => s + Number(r.total), 0);
 
+  // Vista del día por horas: de 06:00 a 06:00 del día siguiente (la noche del hotel entra completa)
+  const ventana = Date.parse(`${dia}T00:00:00Z`) + 5 * 3_600_000 + 6 * 3_600_000;
+  const horas = useMemo(() => Array.from({ length: 24 }, (_, i) => ventana + i * 3_600_000), [ventana]);
+  const columnas = vista === 'dia' ? 24 : DIAS;
+  const ahora = Date.now();
   const barra = (desde: string, hasta: string) => {
-    const a = Math.max(0, posicionEnDias(desde, inicio));
-    const b = Math.min(DIAS, posicionEnDias(hasta, inicio));
-    return b <= 0 || a >= DIAS ? null : { left: `calc(${(a / DIAS) * 100}% + 1px)`, width: `calc(${((b - a) / DIAS) * 100}% - 2px)` };
+    const [a, b] =
+      vista === 'dia'
+        ? [Math.max(0, (Date.parse(desde) - ventana) / 3_600_000), Math.min(24, (Date.parse(hasta) - ventana) / 3_600_000)]
+        : [Math.max(0, posicionEnDias(desde, inicio)), Math.min(DIAS, posicionEnDias(hasta, inicio))];
+    return b <= 0 || a >= columnas || b <= a ? null : { left: `calc(${(a / columnas) * 100}% + 1px)`, width: `calc(${((b - a) / columnas) * 100}% - 2px)` };
   };
+  const tramo = (desde: string, hasta: string) => `${horaCorta(desde)}–${horaCorta(hasta)}`;
+  const lineaAhora = vista === 'dia' && ahora >= ventana && ahora < ventana + 24 * 3_600_000 ? `${((ahora - ventana) / (24 * 3_600_000)) * 100}%` : null;
 
   return (
     <div className="flex flex-col gap-5">
@@ -227,7 +242,7 @@ export function ReservasPage() {
         <Card className={clsx('p-4', llegadasHoy.length > 0 && 'border-reservada/40 bg-reservada/5')}><div className="text-2xl font-bold tabular-nums">{llegadasHoy.length}</div><div className="text-xs text-tinta-suave">Llegan hoy</div></Card>
         <Card className="p-4"><div className="text-2xl font-bold tabular-nums">{salidasHoy.length}</div><div className="text-xs text-tinta-suave">Salen hoy (con reserva)</div></Card>
         <Card className="p-4"><div className="text-2xl font-bold tabular-nums">{pendientes}</div><div className="text-xs text-tinta-suave">Pendientes de confirmar</div></Card>
-        <Card className="p-4"><div className="text-2xl font-bold tabular-nums">{soles(ingresos)}</div><div className="text-xs text-tinta-suave">Reservado en estas 2 semanas</div></Card>
+        <Card className="p-4"><div className="text-2xl font-bold tabular-nums">{soles(ingresos)}</div><div className="text-xs text-tinta-suave">{vista === 'dia' ? 'Reservado de ayer a mañana' : 'Reservado en estas 2 semanas'}</div></Card>
       </div>
 
       {llegadasHoy.length > 0 && (
@@ -243,10 +258,26 @@ export function ReservasPage() {
       )}
 
       <div className="flex flex-wrap items-center gap-2">
-        <Button onClick={() => setInicio(sumarDias(inicio, -7))} aria-label="Semana anterior">←</Button>
-        <Button onClick={() => setInicio(sumarDias(hoy, -1))}>Hoy</Button>
-        <Button onClick={() => setInicio(sumarDias(inicio, 7))} aria-label="Semana siguiente">→</Button>
-        <span className="text-sm text-tinta-suave">{diaCorto(inicio).dia} {diaCorto(inicio).mes} – {diaCorto(fin).dia} {diaCorto(fin).mes}</span>
+        <div role="radiogroup" aria-label="Vista" className="flex rounded-lg border border-borde bg-white p-0.5">
+          {([['dia', 'Día por horas'], ['semanas', '2 semanas']] as const).map(([v, t]) => (
+            <button key={v} role="radio" aria-checked={vista === v} onClick={() => setVista(v)} className={clsx('whitespace-nowrap rounded-md px-3 py-1.5 text-sm font-medium', vista === v ? 'bg-tinta text-white' : 'text-tinta-suave hover:text-tinta')}>{t}</button>
+          ))}
+        </div>
+        {vista === 'dia' ? (
+          <>
+            <Button onClick={() => setDia(sumarDias(dia, -1))} aria-label="Día anterior">←</Button>
+            <Button onClick={() => setDia(hoy)}>Hoy</Button>
+            <Button onClick={() => setDia(sumarDias(dia, 1))} aria-label="Día siguiente">→</Button>
+            <span className="text-sm text-tinta-suave"><b className="capitalize text-tinta">{diaCorto(dia).semana} {diaCorto(dia).dia} {diaCorto(dia).mes}</b> · de 06:00 a 06:00</span>
+          </>
+        ) : (
+          <>
+            <Button onClick={() => setInicio(sumarDias(inicio, -7))} aria-label="Semana anterior">←</Button>
+            <Button onClick={() => setInicio(sumarDias(hoy, -1))}>Hoy</Button>
+            <Button onClick={() => setInicio(sumarDias(inicio, 7))} aria-label="Semana siguiente">→</Button>
+            <span className="text-sm text-tinta-suave">{diaCorto(inicio).dia} {diaCorto(inicio).mes} – {diaCorto(fin).dia} {diaCorto(fin).mes}</span>
+          </>
+        )}
         <Entrada placeholder="Buscar por código, huésped o documento" value={buscar} onChange={(e) => setBuscar(e.target.value)} className="ml-auto max-w-xs" aria-label="Buscar reservas" />
       </div>
       {aviso && <Aviso tipo="ok">{aviso}</Aviso>}
@@ -256,8 +287,17 @@ export function ReservasPage() {
         <div className="min-w-[980px]">
           <div className="sticky top-0 z-10 flex border-b border-borde bg-fondo text-xs">
             <div className="flex-none px-3 py-2 font-semibold tracking-wide text-tinta-suave uppercase" style={{ width: ANCHO_HAB }}>Habitación</div>
-            <div className="grid flex-1" style={{ gridTemplateColumns: `repeat(${DIAS}, 1fr)` }}>
-              {dias.map((d) => {
+            <div className="grid flex-1" style={{ gridTemplateColumns: `repeat(${columnas}, 1fr)` }}>
+              {vista === 'dia' && horas.map((t) => {
+                const h = new Date(t - 5 * 3_600_000).getUTCHours();
+                const actual = ahora >= t && ahora < t + 3_600_000;
+                return (
+                  <div key={t} className={clsx('border-l border-borde py-2 text-center tabular-nums', actual && 'bg-acento/10 font-bold text-acento', (h >= 19 || h < 1) && !actual && 'bg-tinta/[0.03]')}>
+                    {String(h).padStart(2, '0')}
+                  </div>
+                );
+              })}
+              {vista === 'semanas' && dias.map((d) => {
                 const c = diaCorto(d);
                 const finde = [0, 6].includes(new Date(`${d}T12:00:00Z`).getUTCDay());
                 return (
@@ -280,8 +320,21 @@ export function ReservasPage() {
                       <span className="text-sm font-semibold tabular-nums">{h.numero}</span>
                       <span className="truncate text-[11px] text-tinta-suave">{h.tipo}</span>
                     </div>
-                    <div className="relative grid flex-1" style={{ gridTemplateColumns: `repeat(${DIAS}, 1fr)` }}>
-                      {dias.map((d) => (
+                    <div className="relative grid flex-1" style={{ gridTemplateColumns: `repeat(${columnas}, 1fr)` }}>
+                      {vista === 'dia' && horas.map((t) => {
+                        const fecha = new Date(t - 5 * 3_600_000).toISOString();
+                        return (
+                          <button
+                            key={t}
+                            disabled={!puedeCrear || t + 3_600_000 <= ahora}
+                            onClick={() => setNueva({ habitacionId: h.id, llegada: fecha.slice(0, 10), hora: fecha.slice(11, 13) + ':00' })}
+                            className={clsx('border-l border-borde', puedeCrear && t + 3_600_000 > ahora && 'hover:bg-desocupada/10')}
+                            aria-label={`Reservar ${h.numero} a las ${fecha.slice(11, 13)}:00`}
+                          />
+                        );
+                      })}
+                      {lineaAhora && <div className="pointer-events-none absolute top-0 bottom-0 z-[1] w-0.5 bg-acento" style={{ left: lineaAhora }} />}
+                      {vista === 'semanas' && dias.map((d) => (
                         <button
                           key={d}
                           disabled={!puedeCrear || d < hoy}
@@ -295,7 +348,7 @@ export function ReservasPage() {
                         const st = barra(h.estancia.checkin, h.estancia.salidaPrevista);
                         return st ? (
                           <div className="pointer-events-none absolute top-1.5 bottom-1.5 flex items-center overflow-hidden rounded-md border border-ocupada/60 bg-ocupada/15 px-2 text-[11px] font-medium text-ocupada" style={st} title="Estancia en curso (sin reserva previa)">
-                            <span className="truncate">{h.estancia.huesped ?? 'Ocupada'}</span>
+                            <span className="truncate">{h.estancia.huesped ?? 'Ocupada'}{vista === 'dia' && <span className="ml-1 font-normal opacity-80">{tramo(h.estancia.checkin, h.estancia.salidaPrevista)}</span>}</span>
                           </div>
                         ) : null;
                       })()}
@@ -311,7 +364,7 @@ export function ReservasPage() {
                             title={`${r.codigo} · ${r.cliente.nombre} · ${ESTILO[r.estado].texto} · ${r.canal.nombre}`}
                           >
                             {r.canal.esOta && <span className="rounded bg-white/25 px-1 text-[9px] font-bold">OTA</span>}
-                            <span className="truncate">{r.cliente.nombre}</span>
+                            <span className="truncate">{r.cliente.nombre}{vista === 'dia' && <span className="ml-1 font-normal opacity-80">{tramo(r.entrada, r.salida)}</span>}</span>
                           </button>
                         );
                       })}
@@ -325,7 +378,8 @@ export function ReservasPage() {
         <div className="flex flex-wrap gap-4 border-t border-borde px-3 py-2 text-xs text-tinta-suave">
           {(['PENDIENTE', 'CONFIRMADA', 'EN_CURSO'] as EstadoReserva[]).map((e) => <span key={e} className="flex items-center gap-1.5"><span className={clsx('h-3 w-6 rounded', ESTILO[e].barra)} />{ESTILO[e].texto}</span>)}
           <span className="flex items-center gap-1.5"><span className="h-3 w-6 rounded border border-ocupada/60 bg-ocupada/15" />Ocupada sin reserva</span>
-          <span className="ml-auto">Clic en un día libre para reservar · el sistema no permite fechas que se cruzan.</span>
+          {vista === 'dia' && <span className="flex items-center gap-1.5"><span className="h-3 w-0.5 bg-acento" />Ahora</span>}
+          <span className="ml-auto">Clic en {vista === 'dia' ? 'una hora libre' : 'un día libre'} para reservar · el sistema no permite horarios que se cruzan.</span>
         </div>
       </Card>
 

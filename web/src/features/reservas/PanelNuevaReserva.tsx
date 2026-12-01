@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useOperacion } from '../hospedaje/operacion';
 import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import clsx from 'clsx';
 import { api, type Cliente, type Disponibilidad, type Reserva } from '../../lib/api';
@@ -99,6 +100,8 @@ export interface InicialReserva {
   habitacionId?: number;
   llegada?: string;
   noches?: number;
+  /** Desde la vista por horas: hora de llegada (HH:MM); propone el turno sugerido de la sucursal. */
+  hora?: string;
 }
 
 /**
@@ -114,7 +117,8 @@ export function PanelNuevaReserva({ inicial, onListo }: { inicial?: InicialReser
   const [llegada, setLlegada] = useState(inicial?.llegada ?? hoyLima());
   const [cantidad, setCantidad] = useState(inicial?.noches ?? 1);
   const [turnoId, setTurnoId] = useState<number | null>(null);
-  const [hora, setHora] = useState('14:00');
+  const [hora, setHora] = useState(inicial?.hora ?? '14:00');
+  const op = useOperacion().data;
   const [canalId, setCanalId] = useState<number | null>(null);
   // Una o varias habitaciones (una familia o un grupo); cada una con sus personas (S-07)
   const [filas, setFilas] = useState<Array<{ habitacionId?: number; adultos: number; ninos: number }>>([{ habitacionId: inicial?.habitacionId, adultos: 1, ninos: 0 }]);
@@ -124,7 +128,10 @@ export function PanelNuevaReserva({ inicial, onListo }: { inicial?: InicialReser
   const [codigoExterno, setCodigoExterno] = useState('');
   const [observaciones, setObservaciones] = useState('');
 
-  const turno = turnos.data?.find((t) => t.id === turnoId) ?? turnos.data?.find((t) => t.duracion_horas === 24);
+  const turno =
+    turnos.data?.find((t) => t.id === turnoId) ??
+    (inicial?.hora ? (turnos.data?.find((t) => t.id === op?.turnoSugeridoId) ?? turnos.data?.find((t) => t.duracion_horas !== 24)) : undefined) ??
+    turnos.data?.find((t) => t.duracion_horas === 24);
   const canalesActivos = canales.data?.filter((c) => c.activo !== false) ?? [];
   const canal = canalesActivos.find((c) => c.id === canalId) ?? canalesActivos.find((c) => c.nombre === 'Recepción') ?? canalesActivos[0];
   const esOta = canal?.esOta ?? canal?.es_ota ?? false;
@@ -194,7 +201,7 @@ export function PanelNuevaReserva({ inicial, onListo }: { inicial?: InicialReser
         <Campo etiqueta="Llegada"><Entrada type="date" min={hoyLima()} value={llegada} onChange={(e) => setLlegada(e.target.value)} required /></Campo>
         <Campo etiqueta="Turno">
           <Selector value={turno?.id ?? ''} onChange={(e) => setTurnoId(Number(e.target.value))}>
-            {turnos.data?.map((t) => <option key={t.id} value={t.id}>{t.duracion_horas === 24 ? 'Por noche (24 h)' : `${t.duracion_horas} horas`}</option>)}
+            {turnos.data?.map((t) => <option key={t.id} value={t.id}>{t.duracion_horas === 24 ? (op?.horaSalidaNoche ? `Noche completa (sale ${op.horaSalidaNoche})` : 'Por noche (24 h)') : `${t.duracion_horas} horas`}</option>)}
           </Selector>
         </Campo>
         <Campo etiqueta={porHoras ? 'Cantidad de turnos' : 'Noches'}>

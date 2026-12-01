@@ -6,6 +6,8 @@ import './index.css';
 import { Layout } from './components/Layout';
 import { LoginPage } from './pages/LoginPage';
 import { TableroPage } from './pages/TableroPage';
+import { GerenciaPage } from './pages/GerenciaPage';
+import { VentasPage } from './pages/VentasPage';
 import { ReservasPage } from './pages/ReservasPage';
 import { PlanoPage } from './pages/PlanoPage';
 import { CajaPage } from './pages/CajaPage';
@@ -48,6 +50,13 @@ function Protegida({ children, permiso }: { children: ReactNode; permiso?: strin
   return <>{children}</>;
 }
 
+/** Gerencia entra a su panel; la operación, al tablero. */
+function Inicio() {
+  const { data: sesion } = useSesion();
+  if (puede(sesion, 'reporte.ver') && !puede(sesion, 'estancia.checkin') && !puede(sesion, 'habitacion.gestionar')) return <Navigate to="/gerencia" replace />;
+  return <TableroPage />;
+}
+
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <QueryClientProvider client={queryClient}>
@@ -55,7 +64,10 @@ createRoot(document.getElementById('root')!).render(
         <Routes>
           <Route path="/login" element={<LoginPage />} />
           <Route element={<Protegida><Layout /></Protegida>}>
-            <Route index element={<TableroPage />} />
+            <Route index element={<Inicio />} />
+            <Route path="tablero" element={<TableroPage />} />
+            <Route path="ventas" element={<Protegida permiso={['comprobante.emitir', 'reporte.ver', 'caja.abrir']}><VentasPage /></Protegida>} />
+            <Route path="gerencia" element={<Protegida permiso="reporte.ver"><GerenciaPage /></Protegida>} />
             <Route path="plano" element={<PlanoPage />} />
             <Route path="caja" element={<Protegida permiso="caja.abrir"><CajaPage /></Protegida>} />
             <Route path="reservas" element={<Protegida permiso="reserva.ver"><ReservasPage /></Protegida>} />

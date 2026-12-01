@@ -67,7 +67,7 @@ export function PanelLateral({ titulo, abierto, onCerrar, children }: { titulo: 
 
 export function Pestanas<T extends string>({ opciones, valor, onCambio }: { opciones: Array<{ id: T; texto: string }>; valor: T; onCambio: (v: T) => void }) {
   return (
-    <div role="tablist" className="flex gap-1 border-b border-borde">
+    <div role="tablist" className="flex max-w-full gap-1 overflow-x-auto border-b border-borde">
       {opciones.map((o) => (
         <button
           key={o.id}
@@ -75,7 +75,7 @@ export function Pestanas<T extends string>({ opciones, valor, onCambio }: { opci
           aria-selected={valor === o.id}
           onClick={() => onCambio(o.id)}
           className={clsx(
-            '-mb-px border-b-2 px-4 py-2 text-sm font-medium',
+            '-mb-px whitespace-nowrap border-b-2 px-4 py-2 text-sm font-medium',
             valor === o.id ? 'border-acento text-tinta' : 'border-transparent text-tinta-suave hover:text-tinta',
           )}
         >
