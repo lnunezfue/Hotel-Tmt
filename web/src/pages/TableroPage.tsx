@@ -2,12 +2,15 @@ import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import clsx from 'clsx';
 import { api, type Estado, type HabitacionTablero, type Tablero } from '../lib/api';
-import { accionHacia, ESTADOS, ESTILO_ESTADO, tiempoRestante } from '../features/hospedaje/estados';
+import { accionHacia, ESTADOS, ESTILO_ESTADO, resumenPiso, tiempoRestante } from '../features/hospedaje/estados';
 import { useTableroEnVivo } from '../features/hospedaje/useTableroEnVivo';
 import { puede, useSesion } from '../features/auth/sesion';
 import { Button } from '../components/ui/Button';
 import { Card } from '../components/ui/Card';
 import { CajonCheckinDirecto, CajonEstancia } from '../features/estancias/Cajones';
+import { DatosReserva } from '../features/reservas/DatosReserva';
+import { PanelTiendita } from '../features/tiendita/PanelTiendita';
+import { horaCorta } from '../features/reservas/fechas';
 
 const hora = (iso: string) => new Date(iso).toLocaleString('es-PE', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
 
@@ -39,6 +42,12 @@ function TarjetaHabitacion({ h, onClick, seleccionada }: { h: HabitacionTablero;
           </span>
         </div>
       )}
+      {!h.estancia && h.reserva && (
+        <div className="mt-auto flex flex-col gap-0.5">
+          <span className="truncate text-sm font-medium">{h.reserva.titular}</span>
+          <span className="text-xs text-tinta-suave">Reserva · llega {horaCorta(h.reserva.llegada)}</span>
+        </div>
+      )}
       {enLimpieza !== null && (
         <span className={clsx('mt-auto text-xs', limpiezaDemorada ? 'font-semibold text-ocupada' : 'text-tinta-suave')}>
           Limpiando hace {enLimpieza} min{limpiezaDemorada ? ` (más de ${h.limpieza!.esperados})` : ` de ${h.limpieza!.esperados}`}
@@ -53,6 +62,46 @@ function TarjetaHabitacion({ h, onClick, seleccionada }: { h: HabitacionTablero;
         </span>
       )}
     </button>
+  );
+}
+
+/** Ficha de filtro por estado: grande, con el color del estado y su conteo (pedido de gerencia 29/11). */
+function FichaFiltro({ activa, onClick, punto, solido, children, cantidad }: { activa: boolean; onClick: () => void; punto?: string; solido?: string; children: string; cantidad: number }) {
+  return (
+    <button
+      onClick={onClick}
+      aria-pressed={activa}
+      className={clsx(
+        'inline-flex h-11 items-center gap-2 rounded-xl border-2 px-4 text-sm font-semibold transition-colors',
+        activa ? (solido ?? 'border-tinta bg-tinta text-white') : 'border-borde bg-white text-tinta hover:border-tinta/30',
+      )}
+    >
+      {punto && <span className={clsx('h-3 w-3 flex-none rounded-full', activa ? 'bg-white' : punto)} />}
+      {children}
+      <span className={clsx('min-w-7 rounded-full px-2 py-0.5 text-center text-xs tabular-nums', activa ? 'bg-white/25' : 'bg-fondo')}>{cantidad}</span>
+    </button>
+  );
+}
+
+/** Leyenda al lado del nombre del piso: ocupadas, porcentaje y cuántas hay en cada estado. */
+function LeyendaPiso({ nombre, habitaciones }: { nombre: string; habitaciones: HabitacionTablero[] }) {
+  const r = resumenPiso(habitaciones.map((h) => h.estado));
+  return (
+    <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-borde pb-2">
+      <h2 className="text-sm font-bold tracking-widest uppercase">{nombre}</h2>
+      <span className="text-sm">
+        <b className={r.ocupadas ? 'text-ocupada' : 'text-tinta'}>{r.ocupadas} de {r.total} ocupadas</b>
+        <span className="text-tinta-suave"> · {r.porcentaje} % del piso</span>
+      </span>
+      <span className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-tinta-suave">
+        {r.porEstado.filter((x) => x.estado !== 'OCUPADA').map((x) => (
+          <span key={x.estado} className="inline-flex items-center gap-1.5">
+            <span className={clsx('h-2 w-2 rounded-full', ESTILO_ESTADO[x.estado].punto)} />
+            {x.cantidad} {x.cantidad === 1 ? ESTILO_ESTADO[x.estado].singular : ESTILO_ESTADO[x.estado].plural}
+          </span>
+        ))}
+      </span>
+    </div>
   );
 }
 
@@ -98,6 +147,8 @@ function PanelHabitacion({ h, onCerrar }: { h: HabitacionTablero; onCerrar: () =
           <span className="text-tinta-suave">Salida prevista: {hora(h.estancia.salidaPrevista)}</span>
         </div>
       )}
+
+      {!h.estancia && h.reserva && <DatosReserva r={h.reserva} />}
 
       {puedeCambiar ? (
         <div className="flex flex-col gap-2">
@@ -154,6 +205,8 @@ function PanelHabitacion({ h, onCerrar }: { h: HabitacionTablero; onCerrar: () =
 export function TableroPage() {
   const [filtro, setFiltro] = useState<Estado | null>(null);
   const [selId, setSelId] = useState<number | null>(null);
+  const [tiendita, setTiendita] = useState(false);
+  const { data: sesion } = useSesion();
   const { data, isLoading, error, dataUpdatedAt } = useQuery({
     queryKey: ['tablero'],
     queryFn: () => api<Tablero>('/hospedaje/tablero'),
@@ -175,12 +228,20 @@ export function TableroPage() {
           <div className="text-xs text-tinta-suave">Hotel / Tablero</div>
           <h1 className="text-2xl font-bold">Tablero de habitaciones</h1>
         </div>
+        <div className="flex flex-wrap items-center gap-4">
+        {(puede(sesion, 'comprobante.emitir') || puede(sesion, 'estancia.checkout')) && (
+          <Button variante="primario" className="h-11 px-5" onClick={() => setTiendita(true)}>
+            <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 9l1.5-5h15L21 9M3 9h18M3 9v11h18V9M9 20v-6h6v6" /></svg>
+            Tiendita
+          </Button>
+        )}
         <div className="flex items-center gap-1.5 text-xs text-tinta-suave" role="status">
           <span className={clsx('h-2 w-2 flex-none rounded-full', enVivo ? 'bg-desocupada' : 'bg-limpieza')} />
           <span className={clsx('font-semibold', enVivo ? 'text-desocupada' : 'text-limpieza')}>
             {{ 'en-vivo': 'En vivo', respaldo: 'Actualizando cada minuto', reconectando: 'Reconectando…', conectando: 'Conectando…' }[conexion]}
           </span>
           <span>· última lectura {dataUpdatedAt ? new Date(dataUpdatedAt).toLocaleTimeString('es-PE') : '—'}</span>
+        </div>
         </div>
       </header>
 
@@ -191,14 +252,16 @@ export function TableroPage() {
         <Card className={clsx('p-4', alertas > 0 && 'border-ocupada/50 bg-ocupada/5')}><div className={clsx('text-2xl font-bold tabular-nums', alertas > 0 && 'text-ocupada')}>{alertas}</div><div className="text-xs text-tinta-suave">Salidas vencidas o por vencer{limpiezasDemoradas > 0 && <span className="font-semibold text-ocupada"> · {limpiezasDemoradas} {limpiezasDemoradas === 1 ? 'limpieza demorada' : 'limpiezas demoradas'}</span>}</div></Card>
       </div>
 
-      <div className="flex flex-wrap gap-2" role="group" aria-label="Filtrar por estado">
-        <Button variante={filtro === null ? 'primario' : 'secundario'} onClick={() => setFiltro(null)}>Todas · {total}</Button>
-        {ESTADOS.map((s) => (
-          <Button key={s} variante={filtro === s ? 'primario' : 'secundario'} onClick={() => setFiltro(filtro === s ? null : s)}>
-            <span className={clsx('h-2 w-2 rounded-full', ESTILO_ESTADO[s].punto)} />
-            {ESTILO_ESTADO[s].etiqueta} · {data?.resumen[s] ?? 0}
-          </Button>
-        ))}
+      <div className="flex flex-col gap-2">
+        <span className="text-xs font-semibold tracking-widest text-tinta-suave uppercase">Ver solo</span>
+        <div className="flex flex-wrap gap-2" role="group" aria-label="Filtrar por estado">
+          <FichaFiltro activa={filtro === null} onClick={() => setFiltro(null)} cantidad={total}>Todas</FichaFiltro>
+          {ESTADOS.map((s) => (
+            <FichaFiltro key={s} activa={filtro === s} onClick={() => setFiltro(filtro === s ? null : s)} punto={ESTILO_ESTADO[s].punto} solido={ESTILO_ESTADO[s].solido} cantidad={data?.resumen[s] ?? 0}>
+              {ESTILO_ESTADO[s].etiqueta}
+            </FichaFiltro>
+          ))}
+        </div>
       </div>
 
       {isLoading && <p className="text-tinta-suave">Cargando habitaciones…</p>}
@@ -211,7 +274,7 @@ export function TableroPage() {
             if (!habs.length) return null;
             return (
               <section key={p.id} className="flex flex-col gap-3">
-                <h2 className="text-sm font-semibold tracking-widest text-tinta-suave uppercase">{p.nombre}</h2>
+                <LeyendaPiso nombre={p.nombre} habitaciones={p.habitaciones} />
                 <div className="grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-3">
                   {habs.map((h) => (
                     <TarjetaHabitacion key={h.id} h={h} seleccionada={h.id === selId} onClick={() => setSelId(h.id === selId ? null : h.id)} />
@@ -223,6 +286,11 @@ export function TableroPage() {
         </div>
         {sel && <PanelHabitacion key={sel.id} h={sel} onCerrar={() => setSelId(null)} />}
       </div>
+      <PanelTiendita
+        abierto={tiendita}
+        onCerrar={() => setTiendita(false)}
+        ocupadas={todas.filter((h) => h.estancia).map((h) => ({ estanciaId: h.estancia!.id, numero: h.numero, huesped: h.estancia!.huesped }))}
+      />
     </div>
   );
 }

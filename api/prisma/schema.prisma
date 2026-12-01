@@ -73,6 +73,17 @@ model caja_arqueo {
   @@index([metodo_pago_id], map: "ix_arqueo_metodo")
 }
 
+model caja_arqueo_denominacion {
+  id             BigInt      @id @default(autoincrement()) @db.UnsignedBigInt
+  caja_sesion_id BigInt      @db.UnsignedBigInt
+  denominacion   Decimal     @db.Decimal(6, 2)
+  cantidad       Int         @db.UnsignedInt
+  subtotal       Decimal?    @db.Decimal(14, 2) /// columna generada por la BD (solo lectura)
+  caja_sesion    caja_sesion @relation(fields: [caja_sesion_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "fk_denominacion_sesion")
+
+  @@unique([caja_sesion_id, denominacion], map: "uk_denominacion")
+}
+
 model caja_movimiento {
   id                     BigInt              @id @default(autoincrement()) @db.UnsignedBigInt
   caja_sesion_id         BigInt              @db.UnsignedBigInt
@@ -82,6 +93,7 @@ model caja_movimiento {
   comprobante_pago_id    BigInt?             @db.UnsignedBigInt
   reserva_id             BigInt?             @db.UnsignedBigInt
   descripcion            String?             @db.VarChar(250)
+  documento              String?             @db.VarChar(40)
   usuario_id             Int                 @db.UnsignedInt
   fecha_hora             DateTime            @default(now()) @db.DateTime(0)
   concepto_movimiento    concepto_movimiento @relation(fields: [concepto_movimiento_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "fk_cm_concepto")
@@ -100,25 +112,32 @@ model caja_movimiento {
 }
 
 model caja_sesion {
-  id                     BigInt             @id @default(autoincrement()) @db.UnsignedBigInt
-  caja_id                Int                @db.UnsignedInt
-  usuario_id             Int                @db.UnsignedInt
-  fecha_apertura         DateTime           @default(now()) @db.DateTime(0)
-  monto_apertura         Decimal            @default(0.00) @db.Decimal(14, 2)
-  fecha_cierre           DateTime?          @db.DateTime(0)
-  monto_cierre_sistema   Decimal?           @db.Decimal(14, 2)
-  monto_cierre_declarado Decimal?           @db.Decimal(14, 2)
-  diferencia             Decimal?           @db.Decimal(14, 2) /// columna generada por la BD (solo lectura)
-  estado                 caja_sesion_estado @default(ABIERTA)
-  observaciones          String?            @db.VarChar(500)
-  caja_abierta           Int?               @unique(map: "uk_cs_una_abierta") @db.UnsignedInt /// columna generada por la BD (solo lectura)
-  caja                   caja               @relation(fields: [caja_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "fk_cs_caja")
-  usuario                usuario            @relation(fields: [usuario_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "fk_cs_usuario")
-  caja_arqueo            caja_arqueo[]
-  caja_movimiento        caja_movimiento[]
-  comprobante            comprobante[]
+  id                       BigInt                       @id @default(autoincrement()) @db.UnsignedBigInt
+  caja_id                  Int                          @db.UnsignedInt
+  usuario_id               Int                          @db.UnsignedInt
+  fecha_apertura           DateTime                     @default(now()) @db.DateTime(0)
+  monto_apertura           Decimal                      @default(0.00) @db.Decimal(14, 2)
+  fecha_cierre             DateTime?                    @db.DateTime(0)
+  monto_cierre_sistema     Decimal?                     @db.Decimal(14, 2)
+  monto_cierre_declarado   Decimal?                     @db.Decimal(14, 2)
+  diferencia               Decimal?                     @db.Decimal(14, 2) /// columna generada por la BD (solo lectura)
+  estado                   caja_sesion_estado           @default(ABIERTA)
+  observaciones            String?                      @db.VarChar(500)
+  revision_estado          caja_sesion_revision_estado?
+  revisado_por             Int?                         @db.UnsignedInt
+  revisado_at              DateTime?                    @db.DateTime(0)
+  revision_comentario      String?                      @db.VarChar(500)
+  caja_abierta             Int?                         @unique(map: "uk_cs_una_abierta") @db.UnsignedInt /// columna generada por la BD (solo lectura)
+  caja                     caja                         @relation(fields: [caja_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "fk_cs_caja")
+  revisado_por_ref         usuario?                     @relation("caja_sesion_revisado_por", fields: [revisado_por], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "fk_cs_revisor")
+  usuario                  usuario                      @relation("caja_sesion_usuario_id", fields: [usuario_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "fk_cs_usuario")
+  caja_arqueo              caja_arqueo[]
+  caja_arqueo_denominacion caja_arqueo_denominacion[]
+  caja_movimiento          caja_movimiento[]
+  comprobante              comprobante[]
 
   @@index([caja_id, fecha_apertura], map: "ix_cs_caja_fecha")
+  @@index([revisado_por], map: "ix_cs_revisor")
   @@index([usuario_id, fecha_apertura], map: "ix_cs_usuario")
 }
 
@@ -1196,7 +1215,8 @@ model usuario {
   rol                            rol                           @relation(fields: [rol_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "fk_usuario_rol")
   auditoria                      auditoria[]
   caja_movimiento                caja_movimiento[]
-  caja_sesion                    caja_sesion[]
+  caja_sesion_revisado_por       caja_sesion[]                 @relation("caja_sesion_revisado_por")
+  caja_sesion_usuario_id         caja_sesion[]                 @relation("caja_sesion_usuario_id")
   compra                         compra[]
   comprobante                    comprobante[]
   estancia_usuario_checkin_id    estancia[]                    @relation("estancia_usuario_checkin_id")
@@ -1240,6 +1260,12 @@ model usuario_sucursal {
 enum caja_sesion_estado {
   ABIERTA
   CERRADA
+}
+
+enum caja_sesion_revision_estado {
+  PENDIENTE
+  CONFORME
+  OBSERVADA
 }
 
 enum cliente_sexo {

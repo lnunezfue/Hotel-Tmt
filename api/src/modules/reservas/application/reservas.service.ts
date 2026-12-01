@@ -277,6 +277,35 @@ export class ReservasService {
   }
 
   /** confirmar · cancelar · no_show. El check-in tiene su propio método porque crea la estancia. */
+  /**
+   * Completa los datos de una reserva vigente desde el tablero (observaciones de gerencia D4): teléfono del titular,
+   * código en el canal y observaciones. No cambia fechas, habitaciones ni precios.
+   */
+  async editarDatos(actor: UsuarioSesion, id: number, d: { telefono?: string | null; codigoExterno?: string | null; observaciones?: string | null }) {
+    const r = await this.prisma.reserva.findFirst({ where: { id, sucursal_id: actor.sucursalId }, include: { cliente: true } });
+    if (!r) throw new NotFoundException('La reserva no existe en tu sucursal');
+    if (!['PENDIENTE', 'CONFIRMADA'].includes(r.estado)) throw new ConflictException('Solo se editan reservas pendientes o confirmadas');
+    const limpio = (v: string | null | undefined) => (v === undefined ? undefined : v?.trim() || null);
+    const telefono = limpio(d.telefono);
+    if (telefono && !/^[+\d][\d\s-]{5,19}$/.test(telefono)) throw new BadRequestException('El teléfono solo lleva números, espacios, guiones y un + inicial');
+    await this.prisma.$transaction(async (tx) => {
+      const despues = await tx.reserva.update({
+        where: { id },
+        data: { ...(d.codigoExterno !== undefined && { codigo_externo: limpio(d.codigoExterno) }), ...(d.observaciones !== undefined && { observaciones: limpio(d.observaciones) }) },
+      });
+      if (telefono !== undefined) await tx.cliente.update({ where: { id: r.cliente_id }, data: { telefono } });
+      await this.auditoria.registrar(tx, {
+        accion: 'reserva.editar',
+        tabla: 'reserva',
+        registroId: id,
+        antes: { telefono: r.cliente.telefono, codigoExterno: r.codigo_externo, observaciones: r.observaciones },
+        despues: { telefono: telefono === undefined ? r.cliente.telefono : telefono, codigoExterno: despues.codigo_externo, observaciones: despues.observaciones },
+      });
+    });
+    await this.avisos.avisar(actor.sucursalId, 'estado');
+    return this.detalle(actor.sucursalId, id);
+  }
+
   async cambiarEstado(actor: UsuarioSesion, id: number, accion: Exclude<AccionReserva, 'checkin'>, motivo?: string) {
     const r = await this.prisma.reserva.findFirst({ where: { id, sucursal_id: actor.sucursalId }, include: { reserva_habitacion: { where: { estado: 'ACTIVA' } } } });
     if (!r) throw new NotFoundException('La reserva no existe en tu sucursal');

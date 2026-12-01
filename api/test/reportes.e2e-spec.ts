@@ -3,7 +3,7 @@ import { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import { fechaLima } from '../src/modules/reservas/domain/reserva';
 import { PrismaService } from '../src/prisma/prisma.service';
-import { cookiesDe, crearApp, crearUsuarioPrueba, encabezadoCookies } from './utilidades';
+import { conteoDe, cookiesDe, crearApp, crearUsuarioPrueba, encabezadoCookies } from './utilidades';
 
 /** Spec 2026-11-28 (S-13): reportes, exportación a hoja de cálculo, cajas y liquidación con arqueo por método. */
 describe('Reportes y caja (e2e)', () => {
@@ -56,7 +56,7 @@ describe('Reportes y caja (e2e)', () => {
 
   beforeAll(async () => {
     ({ app, prisma } = await crearApp());
-    ({ cookie } = await login(['reporte.ver', 'reserva.ver', 'reserva.crear', 'estancia.checkin', 'estancia.checkout', 'caja.abrir', 'caja.cerrar', 'habitacion.gestionar', 'config.empresa', 'cliente.gestionar']));
+    ({ cookie } = await login(['reporte.ver', 'caja.supervisar', 'reserva.ver', 'reserva.crear', 'estancia.checkin', 'estancia.checkout', 'caja.abrir', 'caja.cerrar', 'habitacion.gestionar', 'config.empresa', 'cliente.gestionar']));
     const sucursalId = (await get('/auth/me')).body.sucursalId as number;
     const usados = new Set((await prisma.piso.findMany({ where: { sucursal_id: sucursalId } })).map((p) => p.numero));
     let numero = 97;
@@ -71,7 +71,7 @@ describe('Reportes y caja (e2e)', () => {
 
     // Un turno de caja propio y limpio: si otra prueba dejó uno abierto, se cierra con lo esperado
     const actual = (await get('/caja')).body as { sesion: { efectivoEsperado: string } | null };
-    if (actual.sesion) expect((await post('/caja/cerrar', { montoDeclarado: Number(actual.sesion.efectivoEsperado) })).status).toBe(200);
+    if (actual.sesion) expect((await post('/caja/cerrar', { conteo: conteoDe(actual.sesion.efectivoEsperado) })).status).toBe(200);
     expect((await post('/caja/abrir', { monto: 100 })).status).toBe(200);
 
     emitidos.efectivo = (({ comprobante, total }) => ({ numero: comprobante, total }))(await estadiaCobrada('EFECTIVO'));
@@ -174,7 +174,7 @@ describe('Reportes y caja (e2e)', () => {
     it('cierra con arqueo por método y deja la liquidación del turno', async () => {
       const sesion = (await get('/caja')).body.sesion as { id: number; efectivoEsperado: string; porMetodo: Array<{ codigo: string; ingresos: string }> };
       const yape = Number(sesion.porMetodo.find((m) => m.codigo === 'YAPE')!.ingresos);
-      const cierre = await post('/caja/cerrar', { montoDeclarado: Number(sesion.efectivoEsperado), declarados: [{ metodoPagoId: metodo.YAPE, monto: yape - 1 }] });
+      const cierre = await post('/caja/cerrar', { conteo: conteoDe(sesion.efectivoEsperado), declarados: [{ metodoPagoId: metodo.YAPE, monto: yape - 1 }], justificacion: 'Un voucher de Yape no llegó' });
       expect(cierre.status).toBe(200);
 
       const lista = await get(`/caja/sesiones?desde=${hoy}&hasta=${hoy}`);
@@ -197,8 +197,9 @@ describe('Reportes y caja (e2e)', () => {
 
     it('el efectivo no se declara dos veces', async () => {
       expect((await post('/caja/abrir', { monto: 50 })).status).toBe(200);
-      expect((await post('/caja/cerrar', { montoDeclarado: 50, declarados: [{ metodoPagoId: metodo.EFECTIVO, monto: 50 }] })).status).toBe(400);
-      expect((await post('/caja/cerrar', { montoDeclarado: 50 })).status).toBe(200);
+      expect((await post('/caja/cerrar', { conteo: conteoDe(50), declarados: [{ metodoPagoId: metodo.EFECTIVO, monto: 50 }] })).status).toBe(400);
+      expect((await post('/caja/cerrar', { conteo: [{ denominacion: 3, cantidad: 1 }] })).status).toBe(400);
+      expect((await post('/caja/cerrar', { conteo: conteoDe(50) })).status).toBe(200);
     });
   });
 });

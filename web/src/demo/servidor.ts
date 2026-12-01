@@ -700,8 +700,12 @@ export async function responder<T>(rutaCompleta: string, init: RequestInit): Pro
   }
   if (ruta === '/caja/cerrar') {
     const s = sesionCaja() ?? error(409, 'La caja está cerrada.');
-    const declarado = cent(Number(b.montoDeclarado));
-    const res = { ...s, estado: 'CERRADA' as const, cierre: new Date().toISOString(), esperado: s.efectivoEsperado, declarado: soles(declarado), diferencia: soles(declarado - cent(s.efectivoEsperado)) };
+    // Cierre formal: el efectivo se cuenta por billetes y monedas; si no cuadra, se justifica
+    const conteo = (b.conteo as Array<{ denominacion: number; cantidad: number }> | undefined) ?? [];
+    const declarado = conteo.reduce((a, c) => a + Math.round(c.denominacion * 100) * c.cantidad, 0);
+    const esperado = s.efectivoEsperado ?? '0.00';
+    if (declarado !== cent(esperado) && String(b.justificacion ?? '').trim().length < 10) error(400, 'La caja no cuadra: explica la diferencia (al menos 10 caracteres) antes de cerrar');
+    const res = { ...s, estado: 'CERRADA' as const, cierre: new Date().toISOString(), esperado, declarado: soles(declarado), diferencia: soles(declarado - cent(esperado)) };
     db.ultimoCierre = { id: s.id, cierre: res.cierre, esperado: res.esperado, declarado: res.declarado, diferencia: res.diferencia, usuario: s.usuario };
     db.caja = null;
     marcar('cierre');

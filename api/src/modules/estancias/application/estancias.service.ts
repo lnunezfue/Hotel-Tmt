@@ -17,15 +17,14 @@ import {
   calcularDescuento,
   comision,
   DescuentoPedido,
-  desglosarIgv,
   LineaCuenta,
-  montoEnLetras,
   ReglaCobroError,
   repartirPagos,
   totalesComprobante,
   validarReceptorBoleta,
 } from '../domain/cobro';
 import { SeriesService } from '../../facturacion/application/series.service';
+import { crearComprobante } from './emision';
 import { normalizarLibro, normalizarMotivoTraslado, ReglaEstadiaError, salidaExtendida, turnosAdicionales, validarExtension } from '../domain/estadia';
 import { bloquearHabitaciones, exigirNoAlojados, exigirSinCruces } from '../../hospedaje/application/cruces';
 import { esFecha, inicioDiaLima, sumarDias } from '../../hospedaje/domain/tarifa';
@@ -282,45 +281,12 @@ export class EstanciasService {
         traducir(err);
       }
     }
-    const tipo = await this.prisma.tipo_comprobante.findUniqueOrThrow({ where: { codigo: tipoComprobante } });
-    const [pen, um, afecto] = await Promise.all([
-      this.prisma.moneda.findUniqueOrThrow({ where: { codigo_iso: 'PEN' } }),
-      this.prisma.unidad_medida.findMany({ where: { codigo_sunat: { in: ['ZZ', 'NIU'] } } }),
-      this.prisma.tipo_afectacion_igv.findFirstOrThrow({ where: { codigo_sunat: '10' } }),
-    ]);
-    const umServicio = um.find((u) => u.codigo_sunat === 'ZZ')!.id;
-    const umBien = um.find((u) => u.codigo_sunat === 'NIU')!.id;
-    const lima = new Date(ahora.getTime() - 5 * 3_600_000).toISOString();
-
     try {
       const comp = await this.prisma.$transaction(async (tx) => {
         const sesion = reparto.registrados.length ? await this.caja.exigirSesion(tx, actor.sucursalId) : await this.caja.sesionAbierta(tx, actor.sucursalId);
-        // La serie del usuario o una libre (RF-FAC-02); el correlativo con bloqueo de fila dentro de la misma transacción
-        const serie = await this.series.paraEmitir(actor.sucursalId, actor.sub, tipoComprobante, d.serieId, tx);
-        await tx.$executeRaw`CALL sp_siguiente_correlativo(${serie.id}, @numero)`;
-        const [{ numero }] = await tx.$queryRaw<Array<{ numero: number | bigint }>>`SELECT @numero AS numero`;
-        const comprobante = await tx.comprobante.create({
-          data: {
-            sucursal_id: actor.sucursalId, serie_id: serie.id, tipo_comprobante_id: tipo.id, serie: serie.serie, numero: Number(numero),
-            fecha_emision: new Date(`${lima.slice(0, 10)}T00:00:00Z`), hora_emision: new Date(`1970-01-01T${lima.slice(11, 19)}Z`),
-            cliente_id: cliente.id, cliente_tipo_doc: cliente.tipo_documento.codigo_sunat, cliente_num_doc: cliente.numero_documento,
-            cliente_nombre: nombreCliente(cliente), cliente_direccion: cliente.direccion ?? null, moneda_id: pen.id,
-            estancia_id: grupo[0].id, reserva_id: cuenta.reserva ? BigInt(cuenta.reserva.id) : null, caja_sesion_id: sesion?.id ?? null,
-            total_gravada: new Prisma.Decimal(totales.gravada), total_igv: new Prisma.Decimal(totales.igv), total: new Prisma.Decimal(totales.total),
-            descuento_global: new Prisma.Decimal(totales.descuentoBase), descuento_igv: new Prisma.Decimal(totales.descuentoIgv), descuento_motivo: descuento?.motivo ?? null,
-            monto_letras: montoEnLetras(totales.total), usuario_id: actor.sub,
-            comprobante_detalle: {
-              create: cuenta.pendientes.map((l, i) => {
-                const des = desglosarIgv(aCentimos(l.total));
-                return {
-                  item: i + 1, producto_id: l.productoId ?? null, estancia_id: l.estanciaId ? BigInt(l.estanciaId) : null, descripcion: l.descripcion,
-                  unidad_medida_id: l.tipo === 'HOSPEDAJE' ? umServicio : umBien, tipo_afectacion_igv_id: afecto.id, cantidad: new Prisma.Decimal(l.cantidad),
-                  valor_unitario: new Prisma.Decimal((des.valorVenta / 100 / l.cantidad).toFixed(4)), precio_unitario: new Prisma.Decimal(l.precioUnitario),
-                  valor_venta: new Prisma.Decimal(aSoles(des.valorVenta)), igv: new Prisma.Decimal(aSoles(des.igv)), total: new Prisma.Decimal(l.total),
-                };
-              }),
-            },
-          },
+        const comprobante = await crearComprobante(tx, this.series, {
+          sucursalId: actor.sucursalId, usuarioId: actor.sub, tipo: tipoComprobante, serieId: d.serieId, cliente, lineas: cuenta.pendientes, totales,
+          descuentoMotivo: descuento?.motivo ?? null, estanciaId: grupo[0].id, reservaId: cuenta.reserva ? BigInt(cuenta.reserva.id) : null, cajaSesionId: sesion?.id ?? null, ahora,
         });
         // Los cargos quedan cobrados por este comprobante
         const cargos = cuenta.pendientes.filter((l) => l.cargoId).map((l) => BigInt(l.cargoId!));

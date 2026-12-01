@@ -11,6 +11,7 @@ import { CajaModule } from './modules/caja/caja.module';
 import { EstanciasModule } from './modules/estancias/estancias.module';
 import { FacturacionModule } from './modules/facturacion/facturacion.module';
 import { ReportesModule } from './modules/reportes/reportes.module';
+import { VentasModule } from './modules/ventas/ventas.module';
 import { HealthController } from './health.controller';
 
 @Module({
@@ -27,6 +28,7 @@ import { HealthController } from './health.controller';
     EstanciasModule,
     FacturacionModule,
     ReportesModule,
+    VentasModule,
   ],
   controllers: [HealthController],
 })

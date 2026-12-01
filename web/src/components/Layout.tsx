@@ -16,6 +16,7 @@ const iconos = {
   hotel: 'M3 21h18M5 21V5l7-2 7 2v16M9 9h1M14 9h1M9 13h1M14 13h1M10 21v-4h4v4',
   clientes: 'M4 5h16v14H4zM8 10a2 2 0 1 0 4 0 2 2 0 1 0-4 0M6.5 16c.5-1.7 1.9-2.6 3.5-2.6s3 .9 3.5 2.6M15 9h3M15 12h3',
   reportes: 'M4 20V10M10 20V4M16 20v-7M22 20H2',
+  productos: 'M3 9l1.5-5h15L21 9M3 9h18M3 9v11h18V9M9 20v-6h6v6',
   libro: 'M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3zM5 17a3 3 0 0 1 3-3h11M9 8h6',
 };
 
@@ -86,6 +87,7 @@ export function Layout() {
           {puede(sesion, 'habitacion.gestionar') && <Enlace to="/configuracion/hotel" icono={iconos.hotel}>Hotel y tarifas</Enlace>}
           {puede(sesion, 'usuario.ver') && <Enlace to="/usuarios" icono={iconos.usuarios}>Usuarios y roles</Enlace>}
           {puede(sesion, 'config.empresa') && <Enlace to="/configuracion/series" icono={iconos.ventas}>Series de comprobantes</Enlace>}
+          {puede(sesion, 'config.empresa') && <Enlace to="/configuracion/productos" icono={iconos.productos}>Productos</Enlace>}
           {puede(sesion, 'config.empresa') && <Enlace to="/configuracion/cajas" icono={iconos.caja}>Cajas</Enlace>}
         </nav>
         <div className="mt-auto hidden flex-col gap-3 border-t border-white/10 pt-4 text-sm lg:flex">

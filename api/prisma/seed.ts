@@ -48,7 +48,7 @@ async function main() {
     RECEPCIONISTA: ['reserva.ver', 'reserva.crear', 'reserva.cancelar', 'estancia.checkin', 'estancia.checkout', 'cliente.gestionar', 'comprobante.emitir', 'descuento.aplicar', 'caja.abrir', 'caja.cerrar', 'habitacion.cambiar_estado'],
     CAJERO: ['cliente.gestionar', 'comprobante.emitir', 'caja.abrir', 'caja.cerrar'],
     ALMACEN: ['compra.registrar', 'reporte.ver'],
-    CONTADOR: ['reporte.ver', 'comprobante.anular'],
+    CONTADOR: ['reporte.ver', 'comprobante.anular', 'caja.supervisar'],
     LIMPIEZA: ['habitacion.cambiar_estado'],
   };
   await prisma.rol_permiso.deleteMany();
@@ -259,19 +259,29 @@ async function main() {
     if (ultimo) await prisma.habitacion_estado_historial.update({ where: { id: ultimo.id }, data: { fecha_hora: new Date(ahora - minutos * 60_000), motivo: est === 'LIMPIEZA' ? 'Check-out' : 'Revisión' } });
   }
 
-  // Productos para consumos de la estadía (S-07). El control de stock llega con inventario (F4).
+  // Consumibles de la tiendita (S-07 y observaciones de gerencia D5): catálogo general de partida, editable en
+  // Configuración → Productos. El control de stock llega con inventario (F4).
   const um = async (codigo: string) => (await prisma.unidad_medida.findFirstOrThrow({ where: { codigo_sunat: codigo } })).id;
   const gravado = (await prisma.tipo_afectacion_igv.findFirstOrThrow({ where: { codigo_sunat: '10' } })).id;
-  const catFrigobar = await prisma.categoria_producto.create({ data: { empresa_id: empresa.id, nombre: 'Frigobar' } });
-  const catServicios = await prisma.categoria_producto.create({ data: { empresa_id: empresa.id, nombre: 'Servicios' } });
+  const categoria = async (nombre: string) => (await prisma.categoria_producto.create({ data: { empresa_id: empresa.id, nombre } })).id;
+  const [catBebidas, catSnacks, catAseo, catServicios] = [await categoria('Bebidas'), await categoria('Snacks y golosinas'), await categoria('Aseo personal'), await categoria('Servicios')];
   const productos: Array<[string, string, number, 'BIEN' | 'SERVICIO', number]> = [
-    ['AGUA625', 'Agua mineral 625 ml', 3, 'BIEN', catFrigobar.id],
-    ['GASEOSA500', 'Gaseosa 500 ml', 4, 'BIEN', catFrigobar.id],
-    ['CERVEZA', 'Cerveza 330 ml', 8, 'BIEN', catFrigobar.id],
-    ['SNACK', 'Snack (papas o galletas)', 3.5, 'BIEN', catFrigobar.id],
-    ['DESAYUNO', 'Desayuno continental', 15, 'SERVICIO', catServicios.id],
-    ['LAVANDERIA', 'Lavandería (por prenda)', 5, 'SERVICIO', catServicios.id],
-    ['COCHERA', 'Cochera (por noche)', 10, 'SERVICIO', catServicios.id],
+    ['AGUA625', 'Agua mineral 625 ml', 3, 'BIEN', catBebidas],
+    ['GASEOSA500', 'Gaseosa 500 ml', 4, 'BIEN', catBebidas],
+    ['CERVEZA', 'Cerveza 330 ml', 8, 'BIEN', catBebidas],
+    ['JUGO', 'Jugo en caja 1 L', 7, 'BIEN', catBebidas],
+    ['ENERGIZANTE', 'Bebida energizante', 6, 'BIEN', catBebidas],
+    ['SNACK', 'Snack (papas o galletas)', 3.5, 'BIEN', catSnacks],
+    ['GALLETAS', 'Galletas', 2, 'BIEN', catSnacks],
+    ['CHOCOLATE', 'Chocolate', 3, 'BIEN', catSnacks],
+    ['CARAMELOS', 'Caramelos (bolsa)', 2.5, 'BIEN', catSnacks],
+    ['CEPILLO', 'Cepillo y pasta dental', 6, 'BIEN', catAseo],
+    ['JABON', 'Jabón de tocador', 2.5, 'BIEN', catAseo],
+    ['AFEITAR', 'Máquina de afeitar', 4, 'BIEN', catAseo],
+    ['TOALLAH', 'Toallas higiénicas', 5, 'BIEN', catAseo],
+    ['DESAYUNO', 'Desayuno continental', 15, 'SERVICIO', catServicios],
+    ['LAVANDERIA', 'Lavandería (por prenda)', 5, 'SERVICIO', catServicios],
+    ['COCHERA', 'Cochera (por noche)', 10, 'SERVICIO', catServicios],
   ];
   for (const [codigo, nombre, precio, tipo, cat] of productos) {
     await prisma.producto.create({

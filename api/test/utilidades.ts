@@ -193,3 +193,16 @@ export async function esperarHasta(condicion: () => boolean, ms = 2000): Promise
     await new Promise((r) => setTimeout(r, 20));
   }
 }
+
+/** Conteo de billetes y monedas que suma exactamente `monto` (cierre de caja formal, observaciones de gerencia D8). */
+export function conteoDe(monto: number | string): Array<{ denominacion: number; cantidad: number }> {
+  let resto = Math.round(Number(monto) * 100);
+  const out: Array<{ denominacion: number; cantidad: number }> = [];
+  for (const cent of [20_000, 10_000, 5_000, 2_000, 1_000, 500, 200, 100, 50, 20, 10]) {
+    const n = Math.floor(resto / cent);
+    if (n > 0) out.push({ denominacion: cent / 100, cantidad: n });
+    resto -= n * cent;
+  }
+  if (resto !== 0) throw new Error(`S/ ${monto} no se arma con billetes y monedas`);
+  return out;
+}

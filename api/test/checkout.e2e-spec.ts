@@ -2,7 +2,7 @@ import { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import { fechaLima } from '../src/modules/reservas/domain/reserva';
 import { PrismaService } from '../src/prisma/prisma.service';
-import { cookiesDe, crearApp, crearUsuarioPrueba, encabezadoCookies } from './utilidades';
+import { conteoDe, cookiesDe, crearApp, crearUsuarioPrueba, encabezadoCookies } from './utilidades';
 
 /** Spec S-07: el proceso completo de una familia en dos habitaciones, más un huésped sin reserva. */
 describe('Check-out con cobro (e2e)', () => {
@@ -34,7 +34,7 @@ describe('Check-out con cobro (e2e)', () => {
   beforeAll(async () => {
     ({ app, prisma } = await crearApp());
     const u = await crearUsuarioPrueba(prisma, {
-      permisos: ['reserva.ver', 'reserva.crear', 'estancia.checkin', 'estancia.checkout', 'caja.abrir', 'caja.cerrar', 'habitacion.gestionar', 'comprobante.emitir'],
+      permisos: ['reserva.ver', 'reserva.crear', 'estancia.checkin', 'estancia.checkout', 'caja.abrir', 'caja.cerrar', 'caja.supervisar', 'habitacion.gestionar', 'comprobante.emitir'],
     });
     const res = await http().post('/api/auth/login').send({ username: u.username, password: u.password });
     cookie = encabezadoCookies(cookiesDe(res));
@@ -141,12 +141,16 @@ describe('Check-out con cobro (e2e)', () => {
   it('cierre de caja: el sistema calcula el efectivo esperado y la diferencia con lo contado', async () => {
     const caja = (await get('/caja')).body;
     expect(caja.sesion).not.toBeNull();
-    const gasto = await post('/caja/movimientos', { concepto: 'GASTO', monto: 10, descripcion: 'Útiles de limpieza' });
+    // Un gasto se sustenta con el documento del proveedor
+    expect((await post('/caja/movimientos', { concepto: 'GASTO', monto: 10, descripcion: 'Útiles de limpieza' })).status).toBe(400);
+    const gasto = await post('/caja/movimientos', { concepto: 'GASTO', monto: 10, descripcion: 'Útiles de limpieza', documento: 'B001-4521' });
     expect(gasto.status).toBe(200);
     const esperado = Number(gasto.body.efectivoEsperado);
-    const cierre = await post('/caja/cerrar', { montoDeclarado: esperado - 1 });
+    // Si no cuadra, el cierre exige justificar la diferencia
+    expect((await post('/caja/cerrar', { conteo: conteoDe(esperado - 1) })).status).toBe(400);
+    const cierre = await post('/caja/cerrar', { conteo: conteoDe(esperado - 1), justificacion: 'Se dio S/ 1 de vuelto de más' });
     expect(cierre.status).toBe(200);
-    expect(cierre.body).toMatchObject({ esperado: esperado.toFixed(2), diferencia: '-1.00' });
+    expect(cierre.body).toMatchObject({ esperado: esperado.toFixed(2), diferencia: '-1.00', justificacion: 'Se dio S/ 1 de vuelto de más' });
     expect((await get('/caja')).body.sesion).toBeNull();
     expect((await post('/estancias', {})).status).toBe(400);
   });

@@ -21,6 +21,10 @@ const NuevaReservaSchema = z.object({
   codigoExterno: z.string().max(50).nullable().optional(), observaciones: z.string().max(500).nullable().optional(),
 });
 const CancelarSchema = z.object({ motivo: z.string().trim().min(3).max(250) });
+const DatosReservaSchema = z
+  .object({ telefono: z.string().max(20).nullable(), codigoExterno: z.string().max(50).nullable(), observaciones: z.string().max(500).nullable() })
+  .partial()
+  .refine((o) => Object.keys(o).length > 0, 'No hay cambios');
 const CheckinSchema = z.object({
   procedencia: z.string().max(100).nullable().optional(),
   placa: z.string().max(10).nullable().optional(),
@@ -78,6 +82,13 @@ export class ReservasController {
   @Post('reservas')
   crear(@UsuarioActual() u: UsuarioSesion, @Body(new ZodValidationPipe(NuevaReservaSchema)) body: z.infer<typeof NuevaReservaSchema>) {
     return this.reservas.crear(u, body);
+  }
+
+  @RequierePermiso('reserva.crear')
+  @Auditar('reserva.editar')
+  @Patch('reservas/:id/datos')
+  editarDatos(@UsuarioActual() u: UsuarioSesion, @Param('id', ParseIntPipe) id: number, @Body(new ZodValidationPipe(DatosReservaSchema)) body: z.infer<typeof DatosReservaSchema>) {
+    return this.reservas.editarDatos(u, id, body);
   }
 
   @RequierePermiso('reserva.crear')

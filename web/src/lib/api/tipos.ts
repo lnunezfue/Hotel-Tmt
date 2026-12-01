@@ -31,6 +31,13 @@ export interface HabitacionTablero {
   estadoDesde?: string | null;
   /** En limpieza: minutos que lleva y si pasó el tiempo esperado de la sucursal. */
   limpieza?: null | { minutos: number; demorada: boolean; esperados: number };
+  /** Reserva vigente de hoy, si la habitación no está ocupada (observaciones de gerencia D3). */
+  reserva?: null | ReservaTablero;
+}
+
+export interface ReservaTablero {
+  id: number; codigo: string; estado: 'PENDIENTE' | 'CONFIRMADA'; titular: string; clienteId: number; documento: string; telefono: string | null;
+  llegada: string; salida: string; personas: number; canal: string; codigoExterno: string | null; adelanto: string; observaciones: string | null;
 }
 
 export interface Tablero {
@@ -277,9 +284,11 @@ export interface SesionCaja {
   apertura: string;
   montoApertura: string;
   estado: 'ABIERTA' | 'CERRADA';
-  efectivoEsperado: string;
-  porMetodo: Array<{ codigo: string; metodoPagoId: number; metodo: string; efectivo: boolean; ingresos: string; egresos: string }>;
-  movimientos: Array<{ id: number; fecha: string; concepto: string; codigo: string; tipo: 'INGRESO' | 'EGRESO'; metodo: string; monto: string; descripcion: string | null; reserva: string | null; usuario: string }>;
+  /** Cierre a ciegas: con el turno abierto, quien no supervisa caja no ve lo esperado (null). */
+  ciego?: boolean;
+  efectivoEsperado: string | null;
+  porMetodo: Array<{ codigo: string; metodoPagoId: number; metodo: string; efectivo: boolean; ingresos: string | null; egresos: string | null }>;
+  movimientos: Array<{ id: number; fecha: string; concepto: string; codigo: string; tipo: 'INGRESO' | 'EGRESO'; metodo: string; monto: string; descripcion: string | null; documento?: string | null; reserva: string | null; usuario: string }>;
   cierre?: string;
   esperado?: string;
   declarado?: string;

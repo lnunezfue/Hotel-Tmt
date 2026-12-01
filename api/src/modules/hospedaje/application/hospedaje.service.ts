@@ -8,6 +8,23 @@ import { OperacionService } from './operacion.service';
 import { estadoLimpieza } from '../domain/operacion';
 import { alertaSalida, esEstado, EstadoHabitacion, TransicionInvalidaError, transicionesPermitidas, validarTransicion } from '../domain/estado-habitacion';
 
+export interface ReservaTablero {
+  id: number;
+  codigo: string;
+  estado: string;
+  titular: string;
+  clienteId: number;
+  documento: string;
+  telefono: string | null;
+  llegada: Date;
+  salida: Date;
+  personas: number;
+  canal: string;
+  codigoExterno: string | null;
+  adelanto: string;
+  observaciones: string | null;
+}
+
 @Injectable()
 export class HospedajeService {
   constructor(
@@ -19,8 +36,8 @@ export class HospedajeService {
   ) {}
 
   async tablero(sucursalId: number) {
-    const [pisos, op] = await Promise.all([this.repo.tablero(sucursalId), this.operacion.obtener(sucursalId)]);
     const ahora = new Date();
+    const [pisos, op, reservas] = await Promise.all([this.repo.tablero(sucursalId), this.operacion.obtener(sucursalId), this.reservasDeHoy(sucursalId, ahora)]);
     const resumen: Record<string, number> = {};
     const data = pisos.map((p) => ({
       id: p.id,
@@ -53,10 +70,47 @@ export class HospedajeService {
                 alerta: alertaSalida(est.checkout_previsto, ahora),
               }
             : null,
+          reserva: est ? null : (reservas.get(h.id) ?? null),
         };
       }),
     }));
     return { generadoEn: ahora, resumen, pisos: data };
+  }
+
+  /**
+   * Reserva vigente de hoy por habitación (observaciones de gerencia D3): pendiente o confirmada, que llega antes de que
+   * termine el día de Lima y todavía no sale. Si hay varias, la que llega primero.
+   */
+  private async reservasDeHoy(sucursalId: number, ahora: Date) {
+    const hoy = new Date(ahora.getTime() - 5 * 3_600_000).toISOString().slice(0, 10);
+    const finHoy = new Date(Date.parse(`${hoy}T05:00:00Z`) + 86_400_000);
+    const filas = await this.prisma.reserva_habitacion.findMany({
+      where: { estado: 'ACTIVA', fecha_entrada: { lt: finHoy }, fecha_salida: { gt: ahora }, reserva: { sucursal_id: sucursalId, estado: { in: ['PENDIENTE', 'CONFIRMADA'] } } },
+      orderBy: { fecha_entrada: 'asc' },
+      include: { reserva: { include: { cliente: { include: { tipo_documento: true } }, canal_venta: true } } },
+    });
+    const porHabitacion = new Map<number, ReservaTablero>();
+    for (const x of filas) {
+      if (porHabitacion.has(x.habitacion_id)) continue;
+      const r = x.reserva;
+      porHabitacion.set(x.habitacion_id, {
+        id: Number(r.id),
+        codigo: r.codigo,
+        estado: r.estado,
+        titular: r.cliente.nombre_completo ?? r.cliente.razon_social ?? '',
+        clienteId: Number(r.cliente.id),
+        documento: `${r.cliente.tipo_documento.abreviatura} ${r.cliente.numero_documento}`,
+        telefono: r.cliente.telefono,
+        llegada: x.fecha_entrada,
+        salida: x.fecha_salida,
+        personas: r.adultos + r.ninos,
+        canal: r.canal_venta.nombre,
+        codigoExterno: r.codigo_externo,
+        adelanto: r.monto_adelanto.toFixed(2),
+        observaciones: r.observaciones,
+      });
+    }
+    return porHabitacion;
   }
 
   async cambiarEstado(sucursalId: number, usuarioId: number, habitacionId: number, nuevo: string, motivo: string | null) {

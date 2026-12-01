@@ -9,14 +9,18 @@ import { CajaService, CONCEPTOS_MANUALES } from './application/caja.service';
 
 const AbrirSchema = z.object({ cajaId: z.number().int().positive().optional(), monto: z.number().min(0).max(100_000) });
 const CerrarSchema = z.object({
-  montoDeclarado: z.number().min(0).max(1_000_000),
+  /** Conteo del efectivo por billetes y monedas: la suma es el efectivo declarado (observaciones de gerencia D8). */
+  conteo: z.array(z.object({ denominacion: z.number().positive().max(200), cantidad: z.number().int().min(0).max(100_000) })).max(11),
   declarados: z.array(z.object({ metodoPagoId: z.number().int().positive(), monto: z.number().min(0).max(1_000_000) })).max(10).default([]),
+  justificacion: z.string().max(500).nullable().optional(),
 });
+const RevisionSchema = z.object({ estado: z.enum(['CONFORME', 'OBSERVADA']), comentario: z.string().max(500).nullable().optional() });
+const DiaSchema = z.object({ fecha: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Usa AAAA-MM-DD') });
 const CajaSchema = z.object({ nombre: z.string().max(120) });
 const EditarCajaSchema = z.object({ nombre: z.string().max(120), activo: z.boolean() }).partial().refine((o) => Object.keys(o).length > 0, 'No hay cambios');
 const Fecha = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Usa AAAA-MM-DD');
 const SesionesSchema = z.object({ desde: Fecha, hasta: Fecha, usuarioId: z.coerce.number().int().positive().optional() });
-const MovimientoSchema = z.object({ concepto: z.enum(CONCEPTOS_MANUALES), monto: z.number().positive().max(100_000), descripcion: z.string().trim().min(3).max(250) });
+const MovimientoSchema = z.object({ concepto: z.enum(CONCEPTOS_MANUALES), monto: z.number().positive().max(100_000), descripcion: z.string().trim().min(3).max(250), documento: z.string().max(40).nullable().optional() });
 
 /** Caja de recepción de la sucursal del token (spec S-07 §5). */
 @ApiTags('caja')
@@ -55,7 +59,7 @@ export class CajaController {
   @Post('cerrar')
   @HttpCode(200)
   cerrar(@UsuarioActual() u: UsuarioSesion, @Body(new ZodValidationPipe(CerrarSchema)) body: z.infer<typeof CerrarSchema>) {
-    return this.caja.cerrar(u, body.montoDeclarado, body.declarados);
+    return this.caja.cerrar(u, body);
   }
 
   // ── Cajas físicas (RF-CAJ-01) ───────────────────────────────────
@@ -82,13 +86,26 @@ export class CajaController {
 
   // ── Turnos anteriores y liquidación del cajero (RF-CAJ-07) ─────
 
-  @RequierePermiso('reporte.ver', 'caja.cerrar')
+  @RequierePermiso('reporte.ver', 'caja.cerrar', 'caja.supervisar')
   @Get('sesiones')
   sesiones(@UsuarioActual() u: UsuarioSesion, @Query(new ZodValidationPipe(SesionesSchema)) q: z.infer<typeof SesionesSchema>) {
     return this.caja.sesiones(u, q);
   }
 
-  @RequierePermiso('reporte.ver', 'caja.cerrar')
+  @RequierePermiso('caja.supervisar')
+  @Auditar('caja.revisar')
+  @Patch('sesiones/:id/revision')
+  revisar(@UsuarioActual() u: UsuarioSesion, @Param('id', ParseIntPipe) id: number, @Body(new ZodValidationPipe(RevisionSchema)) body: z.infer<typeof RevisionSchema>) {
+    return this.caja.revisar(u, id, body);
+  }
+
+  @RequierePermiso('reporte.ver', 'caja.supervisar')
+  @Get('liquidacion-diaria')
+  liquidacionDiaria(@UsuarioActual() u: UsuarioSesion, @Query(new ZodValidationPipe(DiaSchema)) q: z.infer<typeof DiaSchema>) {
+    return this.caja.liquidacionDiaria(u, q.fecha);
+  }
+
+  @RequierePermiso('reporte.ver', 'caja.cerrar', 'caja.supervisar')
   @Get('sesiones/:id/liquidacion')
   liquidacion(@UsuarioActual() u: UsuarioSesion, @Param('id', ParseIntPipe) id: number) {
     return this.caja.liquidacion(u, id);

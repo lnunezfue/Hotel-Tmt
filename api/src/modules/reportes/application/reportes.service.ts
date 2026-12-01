@@ -187,7 +187,7 @@ export class ReportesService {
         tipo: x.tipo_comprobante.descripcion,
         cliente: x.cliente_nombre,
         docCliente: x.cliente_num_doc,
-        canal: x.estancia?.canal_venta.nombre ?? '—',
+        canal: x.estancia?.canal_venta.nombre ?? 'Mostrador',
         gravada: s * num(x.total_gravada),
         igv: s * num(x.total_igv),
         descuento: s * r2(num(x.descuento_global) + num(x.descuento_igv)),

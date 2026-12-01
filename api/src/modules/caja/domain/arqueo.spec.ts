@@ -1,4 +1,4 @@
-import { armarArqueo, esperadoPorMetodo, normalizarNombreCaja, ReglaCajaError } from './arqueo';
+import { armarArqueo, contarEfectivo, esperadoPorMetodo, normalizarNombreCaja, ReglaCajaError, validarJustificacion, validarRevision, validarSustento } from './arqueo';
 
 const EFECTIVO = 1;
 const YAPE = 2;
@@ -37,5 +37,37 @@ describe('Arqueo por método de pago', () => {
   it('el nombre de la caja va de 2 a 60 caracteres', () => {
     expect(normalizarNombreCaja('  Recepción   2 ')).toBe('Recepción 2');
     expect(() => normalizarNombreCaja('R')).toThrow(ReglaCajaError);
+  });
+});
+
+describe('Liquidación formal', () => {
+  it('cuenta el efectivo por denominación', () => {
+    expect(contarEfectivo([{ denominacion: 100, cantidad: 2 }, { denominacion: 0.5, cantidad: 3 }, { denominacion: 20, cantidad: 0 }])).toEqual({
+      centimos: 20_150,
+      filas: [{ denominacion: 100, cantidad: 2 }, { denominacion: 0.5, cantidad: 3 }],
+    });
+  });
+  it('rechaza denominaciones inexistentes, repetidas o cantidades raras', () => {
+    expect(() => contarEfectivo([{ denominacion: 3, cantidad: 1 }])).toThrow('en circulación');
+    expect(() => contarEfectivo([{ denominacion: 10, cantidad: 1 }, { denominacion: 10, cantidad: 2 }])).toThrow('dos veces');
+    expect(() => contarEfectivo([{ denominacion: 10, cantidad: 1.5 }])).toThrow('entero');
+  });
+  it('exige justificar cualquier descuadre', () => {
+    expect(validarJustificacion([0, 0], '')).toBeNull();
+    expect(() => validarJustificacion([0, -100], 'falta')).toThrow('explica la diferencia');
+    expect(validarJustificacion([-100], '  Se dio vuelto de más a la 103 ')).toBe('Se dio vuelto de más a la 103');
+  });
+  it('controla la revisión del supervisor', () => {
+    const t = { cerrado: true, cajeroId: 5, revision: 'PENDIENTE' as const };
+    expect(validarRevision(t, 9, 'CONFORME', '')).toBeNull();
+    expect(() => validarRevision(t, 5, 'CONFORME', '')).toThrow('propio turno');
+    expect(() => validarRevision({ ...t, cerrado: false }, 9, 'CONFORME', '')).toThrow('abierto');
+    expect(() => validarRevision({ ...t, revision: 'CONFORME' }, 9, 'OBSERVADA', 'algo pasó aquí')).toThrow('no se modifica');
+    expect(() => validarRevision(t, 9, 'OBSERVADA', 'mal')).toThrow('qué se observa');
+  });
+  it('un gasto exige su documento de sustento', () => {
+    expect(validarSustento('GASTO', ' b001-123 ')).toBe('B001-123');
+    expect(() => validarSustento('GASTO', '')).toThrow('sustenta');
+    expect(validarSustento('RETIRO', '')).toBeNull();
   });
 });
