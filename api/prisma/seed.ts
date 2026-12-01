@@ -356,6 +356,8 @@ async function main() {
     prisma.tipo_afectacion_igv.findFirstOrThrow({ where: { codigo_sunat: '10' } }),
     prisma.metodo_pago.findMany(),
   ]);
+  // Se numeran en el orden en que se cobraron
+  pagadas.sort((a, b) => a.fecha.getTime() - b.fecha.getTime());
   for (const [n, p] of pagadas.entries()) {
     const des = desglosarIgv(Math.round(p.precio * 100));
     const total = p.precio.toFixed(2);
