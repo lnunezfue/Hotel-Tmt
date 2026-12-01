@@ -17,7 +17,13 @@ const RUTAS = [
   '/organizacion/permisos', '/hospedaje/tablero', '/hospedaje/plano', '/hospedaje/amenidades', '/hospedaje/canales', '/hospedaje/config/canales',
   '/hospedaje/turnos', '/hospedaje/config/turnos', '/hospedaje/tarifas', '/hospedaje/config/tipos-habitacion', '/hospedaje/estados', '/hospedaje/operacion',
   '/clientes/tipos-documento', '/productos', '/caja/metodos-pago', '/caja', '/clientes', '/facturacion/series',
+  '/caja/cajas', '/productos/catalogo', '/catalogos/paises', '/reportes',
 ];
+/** Clave canónica de una consulta: parámetros ordenados (la demo la arma igual). */
+const clave = (ruta, params = {}) => {
+  const q = new URLSearchParams(Object.entries(params).sort(([a], [b]) => a.localeCompare(b)));
+  return q.toString() ? `${ruta}?${q}` : ruta;
+};
 
 async function sesion(usuario) {
   const r = await fetch(`${BASE}/auth/login`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ username: usuario, password: CLAVE }) });
@@ -55,6 +61,13 @@ for (const q of ['', 'a', 'e', 'i', 'o', 'u', 'S.A']) for (const c of await admi
 const cartera = [...vistos.values()];
 const clientes = cartera.map(({ id, documento, nombre, telefono, pais }) => ({ id, documento, nombre, telefono: telefono ?? null, pais }));
 
+// Último check-out de las habitaciones libres o en limpieza (en la demo se puede corregir), con lo que se cobró
+const ultimas = {};
+for (const h of rutas['/hospedaje/tablero'].pisos.flatMap((p) => p.habitaciones).filter((x) => ['LIMPIEZA', 'DESOCUPADA'].includes(x.estado))) {
+  const u = await admin(`/estancias/habitacion/${h.id}/ultima`).catch(() => null);
+  if (u?.id) ultimas[h.id] = { ...u, cuenta: (await admin(`/estancias/${u.id}`).catch(() => null))?.cuenta ?? null };
+}
+
 // Panel gerencial: cada periodo rápido de la pantalla, para todas las sucursales y para cada una
 const primero = `${hoy.slice(0, 8)}01`;
 const finMesAnterior = new Date(Date.parse(`${primero}T00:00:00Z`) - 86_400_000).toISOString().slice(0, 10);
@@ -64,16 +77,42 @@ const alcance = (await gerencia(`/gerencia/resumen?desde=${hoy}&hasta=${hoy}`)).
 for (const suc of ['todas', ...alcance.map((s) => s.id)]) {
   for (const [p, [d, h]] of Object.entries(periodos)) reportes[`${p}|${suc}`] = await gerencia(`/gerencia/resumen?desde=${d}&hasta=${h}&sucursal=${suc}`);
 }
-// Ventas de los últimos 30 días de la sucursal de recepción, el detalle de las de los últimos 3 días y las cajas cerradas
+// Ventas de los últimos 30 días de la sucursal de recepción y el detalle de las de los últimos 3 días
 const ventas = (await admin(`/comprobantes/ventas?desde=${enDias(-29)}&hasta=${hoy}`)).filas;
 const comprobantes = {};
 for (const v of ventas.filter((x) => x.fecha >= enDias(-2))) comprobantes[v.id] = await admin(`/comprobantes/${v.id}`);
-const cierres = await admin('/caja/cierres');
+
+// Reportes (F5): cada reporte con cada rango rápido de la pantalla, sin filtros adicionales
+const consultas = {};
+const rangos = { hoy: [hoy, hoy], ayer: [enDias(-1), enDias(-1)], '7d': [enDias(-6), hoy], '30d': [enDias(-29), hoy], mes: [primero, hoy], 'mes-anterior': [`${finMesAnterior.slice(0, 8)}01`, finMesAnterior] };
+for (const r of rutas['/reportes'] ?? []) {
+  const pedidos = r.rango === false ? [{}] : Object.values(rangos).map(([desde, hasta]) => ({ desde, hasta }));
+  for (const p of pedidos) {
+    try {
+      consultas[clave(`/reportes/${r.codigo}`, p)] = await admin(clave(`/reportes/${r.codigo}`, p));
+    } catch (e) {
+      console.warn(`(se omite) ${e.message}`);
+    }
+  }
+}
+// Caja: turnos de 60 días, la liquidación de los de los últimos 10 y la liquidación diaria de esos días
+const sesiones = await admin(`/caja/sesiones?desde=${enDias(-59)}&hasta=${hoy}`);
+const liquidaciones = {};
+for (const s of sesiones.filter((x) => x.apertura >= `${enDias(-10)}T`)) liquidaciones[s.id] = await admin(`/caja/sesiones/${s.id}/liquidacion`);
+for (let d = -9; d <= 0; d++) consultas[clave('/caja/liquidacion-diaria', { fecha: enDias(d) })] = await admin(clave('/caja/liquidacion-diaria', { fecha: enDias(d) }));
+
+// «Últimos 30 días» y «Este mes» suelen ser el mismo periodo: la respuesta repetida se guarda como referencia
+const vistos2 = new Map();
+for (const [k, v] of Object.entries(consultas)) {
+  const t = JSON.stringify(v);
+  if (vistos2.has(t)) consultas[k] = { $ref: vistos2.get(t) };
+  else vistos2.set(t, k);
+}
 
 const foto = {
   capturado: new Date().toISOString(), hoy,
   me: { admin: await admin('/auth/me'), recepcion1: await recepcion('/auth/me'), gerencia: await gerencia('/auth/me') },
-  rutas, clientes, estancias, reportes, ventas, comprobantes, cierres,
+  rutas, clientes, estancias, reportes, ventas, comprobantes, consultas, sesiones, liquidaciones, ultimas,
 };
 writeFileSync(SALIDA, `${JSON.stringify(foto, null, 1)}\n`);
-console.log(`Foto guardada en ${SALIDA}: ${estancias.length} estadías, ${clientes.length} clientes, ${rutas['/reservas'].length} reservas, ${Object.keys(reportes).length} resúmenes, ${ventas.length} ventas.`);
+console.log(`Foto guardada en ${SALIDA}: ${estancias.length} estadías, ${clientes.length} clientes, ${rutas['/reservas'].length} reservas, ${Object.keys(reportes).length} resúmenes, ${ventas.length} ventas, ${Object.keys(consultas).length} consultas, ${sesiones.length} turnos de caja.`);

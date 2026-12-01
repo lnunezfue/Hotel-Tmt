@@ -12,7 +12,7 @@ import { cabe, distribucionInicial } from '../features/hospedaje/plano';
 import { diasEntre, fechaDe, hoyLima, sumarDias } from '../features/reservas/fechas';
 import foto from './datos.json';
 
-const CLAVE = 'hotel-demo-v5';
+const CLAVE = 'hotel-demo-v6';
 const CLAVE_DEMO = 'Hotel2026!';
 const TRANSICIONES: Record<Estado, Estado[]> = {
   DESOCUPADA: ['RESERVADA', 'OCUPADA', 'MANTENIMIENTO', 'LIMPIEZA'],
@@ -24,7 +24,7 @@ const TRANSICIONES: Record<Estado, Estado[]> = {
 };
 
 /** Pasos del recorrido guiado; el servidor los marca cuando ocurren. */
-export type PasoRecorrido = 'caja' | 'checkin' | 'extension' | 'checkout' | 'limpieza' | 'reserva' | 'cierre' | 'gerencia';
+export type PasoRecorrido = 'caja' | 'checkin' | 'anulacion' | 'extension' | 'checkout' | 'correccion' | 'limpieza' | 'reserva' | 'cierre' | 'gerencia';
 
 interface EstanciaDemo {
   id: number;
@@ -66,6 +66,11 @@ interface Hab {
 interface Piso { id: number; numero: number; nombre: string; columnas: number; filas: number; elementos: ElementoPlano[] }
 interface Tipo { id: number; nombre: string; adultos: number; ninos: number }
 interface Movimiento { id: number; fecha: string; codigo: string; concepto: string; tipo: 'INGRESO' | 'EGRESO'; metodoId: number; monto: string; descripcion: string | null; reserva: string | null; usuario: string }
+type Revision = 'PENDIENTE' | 'CONFORME' | 'OBSERVADA';
+interface CajaDemo { id: number; apertura: string; montoApertura: string; usuario: string; username?: string; movimientos: Movimiento[]; comprobantes?: number[] }
+/** Liquidación de un turno de caja (como GET /caja/sesiones/:id/liquidacion). */
+type Liquidacion = Record<string, unknown> & { id: number; apertura: string; cierre: string | null; usuario: string; revision: null | { estado: Revision; revisor: string | null; fecha: string | null; comentario: string | null; puedoRevisar: boolean } };
+interface FilaSesion { id: number; caja: string; cajero: string; username: string; apertura: string; cierre: string | null; estado: 'ABIERTA' | 'CERRADA'; comprobantes: number; esperado: string | null; declarado: string | null; diferencia: string | null; revision: Revision | null }
 interface Datos {
   version: number;
   usuario: string | null;
@@ -76,7 +81,15 @@ interface Datos {
   amenidades: Amenidad[];
   reservas: Reserva[];
   clientes: Cliente[];
-  caja: null | { id: number; apertura: string; montoApertura: string; usuario: string; movimientos: Movimiento[] };
+  caja: null | CajaDemo;
+  /** Turnos cerrados en la demo, con su liquidación. */
+  cerradas: Array<{ fila: FilaSesion; liquidacion: Liquidacion }>;
+  /** Conformidad u observación del supervisor sobre un turno. */
+  revisiones: Record<number, { estado: Revision; revisor: string; fecha: string; comentario: string | null }>;
+  /** Último check-out de cada habitación (para corregirlo hasta 24 h después). */
+  salidas: Record<number, { estancia: EstanciaDemo; checkout: string }>;
+  /** Comprobantes de la foto anulados en la demo. */
+  anulados: number[];
   ultimoCierre: null | { id: number; cierre: string; esperado: string; declarado: string; diferencia: string; usuario: string };
   comprobantes: Comprobante[];
   correlativos: Record<string, number>;
@@ -85,7 +98,6 @@ interface Datos {
 }
 
 interface VentaFoto { id: number; tipo: string; tipoNombre: string; numero: string; fecha: string; hora: string; cliente: string; documento: string; total: string; estadoSunat: string; metodos: string[]; usuario: string }
-interface CierreFoto { apertura: string; cierre: string; [k: string]: unknown }
 type Foto = typeof foto & {
   rutas: Record<string, unknown>;
   estancias: Estancia[];
@@ -93,7 +105,10 @@ type Foto = typeof foto & {
   reportes: Record<string, unknown>;
   ventas: VentaFoto[];
   comprobantes: Record<string, Comprobante>;
-  cierres: CierreFoto[];
+  consultas: Record<string, unknown>;
+  sesiones: FilaSesion[];
+  liquidaciones: Record<string, Liquidacion>;
+  ultimas: Record<string, (Estancia & { checkout: string }) | null>;
 };
 const F = foto as unknown as Foto;
 const R = <T,>(ruta: string) => F.rutas[ruta] as T;
@@ -114,7 +129,7 @@ function inicial(): Datos {
   const pagados = F.estancias.flatMap((e) => e.cuenta.comprobantes);
   const operacionFoto = R<Operacion>('/hospedaje/operacion');
   return {
-    version: 5,
+    version: 6,
     usuario: null,
     operacion: operacionFoto,
     pisos: plano.map((p) => ({ id: p.id, numero: p.numero, nombre: p.nombre, columnas: p.columnas, filas: p.filas, elementos: p.elementos })),
@@ -150,6 +165,18 @@ function inicial(): Datos {
     clientes: F.clientes as Cliente[],
     caja: null,
     ultimoCierre: null,
+    cerradas: [],
+    revisiones: {},
+    // Las habitaciones en limpieza traen su último check-out (se puede corregir en la demo)
+    salidas: Object.fromEntries(Object.entries(F.ultimas ?? {}).filter(([, u]) => u).map(([habId, u]) => [habId, {
+      checkout: mover(u!.checkout, msDesde),
+      estancia: {
+        id: u!.id, reservaId: null, checkin: mover(u!.checkin, msDesde), salidaPrevista: mover(u!.salidaPrevista, msDesde), turno: u!.turno, horasTurno: u!.horasTurno,
+        cantidad: u!.cantidad, precio: u!.precio, canal: u!.canal, comision: canales.find((c) => c.nombre === u!.canal)?.comisionPorcentaje ?? '0.00', procedencia: u!.procedencia,
+        huespedes: u!.huespedes, cargos: [], pagos: (u!.cuenta?.comprobantes ?? []).map((c) => ({ ...c, turnos: u!.cantidad, cargos: [] })),
+      },
+    }])),
+    anulados: [],
     comprobantes: [],
     // Las boletas del pago adelantado de la foto ya usaron sus números
     correlativos: { B001: pagados.filter((c) => c.numero.startsWith('B001')).length },
@@ -165,7 +192,7 @@ function cargar(): Datos {
     const t = localStorage.getItem(CLAVE);
     if (t) {
       const d = JSON.parse(t) as Datos;
-      if (d.version === 5) return d;
+      if (d.version === 6) return d;
     }
   } catch {
     // almacenamiento no disponible: la demo funciona en memoria
@@ -199,6 +226,8 @@ const id = () => ++db.seq;
 const tipoDe = (h: Hab) => db.tipos.find((t) => t.id === h.tipoId)!;
 const pisoDe = (pisoId: number) => db.pisos.find((p) => p.id === pisoId)!;
 const usuarioActual = () => (F.me[db.usuario ?? 'admin'] ?? F.me.admin) as typeof F.me.admin;
+const tienePermiso = (p: string) => ((usuarioActual() as { permisos?: string[] }).permisos ?? []).includes(p);
+const corrimiento = () => diasEntre(F.hoy, hoyLima());
 const metodos = () => R<MetodoPago[]>('/caja/metodos-pago');
 const metodo = (idM: number) => metodos().find((m) => m.id === idM);
 const turnos = () => R<Array<{ id: number; nombre: string; duracion_horas: number }>>('/hospedaje/turnos');
@@ -248,8 +277,7 @@ function precio(tipoId: number, canalId: number, turnoId: number): string | null
 
 // ── Caja ────────────────────────────────────────────────────────
 
-function sesionCaja(): SesionCaja | null {
-  const c = db.caja;
+function sesionCaja(c: CajaDemo | null = db.caja, ciego = false): SesionCaja | null {
   if (!c) return null;
   const porMetodo = new Map<number, { ingresos: number; egresos: number }>();
   let efectivo = cent(c.montoApertura);
@@ -261,9 +289,10 @@ function sesionCaja(): SesionCaja | null {
     if (metodo(m.metodoId)?.es_efectivo) efectivo += (m.tipo === 'INGRESO' ? 1 : -1) * cent(m.monto);
   }
   return {
-    id: c.id, caja: { id: 1, nombre: 'Recepción 1' }, usuario: c.usuario, apertura: c.apertura, montoApertura: c.montoApertura, estado: 'ABIERTA',
-    efectivoEsperado: soles(efectivo),
-    porMetodo: [...porMetodo.entries()].map(([idM, f]) => ({ codigo: metodo(idM)!.codigo, metodoPagoId: idM, metodo: metodo(idM)!.descripcion, efectivo: metodo(idM)!.es_efectivo, ingresos: soles(f.ingresos), egresos: soles(f.egresos) })),
+    id: c.id, caja: { id: 1, nombre: 'Recepción 1' }, usuario: c.usuario, apertura: c.apertura, montoApertura: c.montoApertura, estado: 'ABIERTA', ciego,
+    // Cierre a ciegas: quien no supervisa caja no ve lo esperado con el turno abierto (como la API)
+    efectivoEsperado: ciego ? null : soles(efectivo),
+    porMetodo: [...porMetodo.entries()].map(([idM, f]) => ({ codigo: metodo(idM)!.codigo, metodoPagoId: idM, metodo: metodo(idM)!.descripcion, efectivo: metodo(idM)!.es_efectivo, ingresos: ciego ? null : soles(f.ingresos), egresos: ciego ? null : soles(f.egresos) })),
     movimientos: [...c.movimientos].reverse().map((m) => ({ id: m.id, fecha: m.fecha, concepto: m.concepto, codigo: m.codigo, tipo: m.tipo, metodo: metodo(m.metodoId)!.descripcion, monto: m.monto, descripcion: m.descripcion, reserva: m.reserva, usuario: m.usuario })),
   };
 }
@@ -272,6 +301,7 @@ const CONCEPTOS: Record<string, [string, 'INGRESO' | 'EGRESO']> = {
   ADELANTO_RESERVA: ['Adelanto de una reserva', 'INGRESO'],
   INGRESO_FONDOS: ['Ingreso de fondos', 'INGRESO'],
   GASTO: ['Gasto menor', 'EGRESO'],
+  DEVOLUCION: ['Devolución a un cliente', 'EGRESO'],
   RETIRO: ['Retiro de efectivo', 'EGRESO'],
 };
 function movimientoCaja(codigo: string, metodoId: number, monto: string, descripcion: string | null, reserva: string | null = null) {
@@ -335,6 +365,7 @@ function cuenta(grupo: Hab[]) {
 function cerrarGrupo(grupo: Hab[], motivo: string) {
   const reservaId = grupo[0].estancia?.reservaId;
   for (const g of grupo) {
+    if (g.estancia) db.salidas[g.id] = { estancia: g.estancia, checkout: new Date().toISOString() };
     g.estancia = null;
     cambiarEstado(g, 'LIMPIEZA', motivo);
   }
@@ -433,13 +464,14 @@ function cobrar(h: Hab, b: Record<string, unknown>, cerrar: boolean) {
     estadoSunat: tipo === 'INTERNO' ? 'NO_APLICA' : 'PENDIENTE', reserva: c.reserva?.codigo ?? null, cajero: usuarioActual().nombre,
   };
   db.comprobantes.unshift(comp);
+  db.caja?.comprobantes?.push(comp.id);
   for (const p of registrados) movimientoCaja('VENTA', p.metodoPagoId, soles(p.monto), `${numero} · Hab. ${grupo.map((g) => g.numero).join(', ')}`, c.reserva?.codigo ?? null);
   // Lo cobrado queda en cada estadía: turnos y cargos de este comprobante
   for (const [i, g] of grupo.entries()) {
     const e = g.estancia!;
     const turnosPagados = c.pendientes.filter((l) => l.tipo === 'HOSPEDAJE' && l.estanciaId === String(e.id)).reduce((acc, l) => acc + l.cantidad, 0);
     const cargos = c.pendientes.filter((l) => l.cargoId && l.estanciaId === String(e.id)).map((l) => Number(l.cargoId));
-    if (e.pagos.length === 0 && !cerrar) marcar('checkin');
+    if (e.pagos.length === 0 && !cerrar) marcar(e.reservaId ? 'reserva' : 'checkin');
     e.pagos.push({ id: comp.id, numero, total: i === 0 ? soles(totalFinal) : '0.00', turnos: turnosPagados, cargos });
   }
   if (cerrar) cerrarGrupo(grupo, `Check-out ${numero}`);
@@ -589,6 +621,202 @@ function accionReserva(r: Reserva, accion: string, b: Record<string, unknown>): 
   return r;
 }
 
+
+// ── Correcciones de estadía (pendientes de gerencia 29/11) ──────
+
+/** Quién autoriza: el propio usuario si tiene el permiso; si no, un supervisor con su clave (como la API). */
+function autorizador(permiso: string, cred: { usuario?: string; clave?: string } | null | undefined): string {
+  if (tienePermiso(permiso)) return usuarioActual().nombre as string;
+  if (!cred?.usuario || !cred.clave) return error(403, 'Necesitas la autorización de un supervisor: su usuario y contraseña', 'REQUIERE_AUTORIZACION');
+  const u = F.me[cred.usuario.trim()] as { nombre: string; permisos: string[] } | undefined;
+  if (!u || cred.clave !== CLAVE_DEMO || cred.usuario.trim() === db.usuario) return error(403, 'La autorización no es válida: revisa el usuario y la contraseña del supervisor', 'AUTORIZACION_INVALIDA');
+  if (!u.permisos.includes(permiso)) return error(403, `${u.nombre} no tiene permiso para autorizar esto`, 'AUTORIZACION_INVALIDA');
+  return u.nombre;
+}
+
+/** Pagos de un comprobante (de la demo o de la foto), sin el adelanto de la reserva. */
+function pagosDe(idComp: number, total: string): Array<{ metodoId: number; monto: string }> {
+  const c = db.comprobantes.find((x) => x.id === idComp) ?? F.comprobantes[String(idComp)];
+  const efectivo = metodos().find((m) => m.es_efectivo)!.id;
+  if (!c) return [{ metodoId: efectivo, monto: total }];
+  return c.pagos.filter((p) => p.metodo !== 'Adelanto').map((p) => ({ metodoId: metodos().find((m) => m.descripcion === p.metodo)?.id ?? efectivo, monto: p.monto }));
+}
+
+function anularIngreso(h: Hab, b: Record<string, unknown>) {
+  const e = h.estancia!;
+  const motivo = String(b.motivo ?? '').trim();
+  if (motivo.length < 10) return error(400, 'Explica el motivo (al menos 10 caracteres)');
+  const minutos = (Date.now() - Date.parse(e.checkin)) / 60_000;
+  if (minutos > 60) return error(409, 'Pasaron más de 60 minutos del check-in: ya no se anula, se hace el check-out');
+  if (e.cargos.length) return error(409, 'La estadía tiene consumos cargados: anúlalos antes de anular el check-in');
+  const quien = autorizador('estancia.anular', b.autorizacion as { usuario: string; clave: string } | null);
+  if (e.pagos.length && grupoDe(h).length > 1) return error(409, 'El pago incluye otras habitaciones de la reserva: anula desde la caja o haz el check-out');
+  const devoluciones = e.pagos.flatMap((p) => pagosDe(p.id, p.total)).filter((p) => metodo(p.metodoId)?.codigo !== 'OTA' && cent(p.monto) > 0);
+  if (devoluciones.length && !db.caja) return error(409, 'La caja está cerrada. Ábrela en «Caja» para devolver el pago.', 'CAJA_CERRADA');
+  for (const p of e.pagos) {
+    const c = db.comprobantes.find((x) => x.id === p.id);
+    if (c) c.estadoSunat = 'ANULADO';
+    else db.anulados.push(p.id);
+  }
+  for (const d of devoluciones) movimientoCaja('DEVOLUCION', d.metodoId, d.monto, `Check-in anulado · hab. ${h.numero} · ${e.pagos.map((p) => p.numero).join(', ')}`);
+  const r = db.reservas.find((x) => x.id === e.reservaId);
+  if (r && !db.habs.some((x) => x !== h && x.estancia?.reservaId === r.id)) Object.assign(r, { estado: 'CANCELADA', motivoCancelacion: `Check-in anulado: ${motivo}`, canceladaPor: db.usuario, canceladaEn: new Date().toISOString() });
+  h.estancia = null;
+  cambiarEstado(h, 'LIMPIEZA', `Check-in anulado (autorizó ${quien}): ${motivo}`);
+  marcar('anulacion');
+  return { anulada: true, autorizadoPor: quien, comprobantes: e.pagos.map((p) => p.numero), devuelto: soles(devoluciones.reduce((a, d) => a + cent(d.monto), 0)) };
+}
+
+function ultimaSalida(habId: number) {
+  const s = db.salidas[habId];
+  const h = db.habs.find((x) => x.id === habId);
+  if (!s || !h || h.estancia || Date.now() - Date.parse(s.checkout) > DIA_MS) return null;
+  const t = tipoDe(h);
+  return { id: s.estancia.id, estado: 'FINALIZADA', habitacion: { id: h.id, numero: h.numero, tipo: t.nombre, capacidad: t.adultos + t.ninos }, checkin: s.estancia.checkin, salidaPrevista: s.estancia.salidaPrevista, checkout: s.checkout, huespedes: s.estancia.huespedes };
+}
+
+function reabrirSalida(idE: number, b: Record<string, unknown>) {
+  if (!tienePermiso('estancia.corregir')) return error(403, 'No tienes permiso para esta acción');
+  const motivo = String(b.motivo ?? '').trim();
+  if (motivo.length < 10) return error(400, 'Explica el incidente (al menos 10 caracteres)');
+  const [habId, s] = Object.entries(db.salidas).find(([, x]) => x.estancia.id === idE) ?? error(409, 'Solo se reabre una estadía con check-out');
+  if (Date.now() - Date.parse(s.checkout) > DIA_MS) return error(409, 'Pasaron más de 24 horas del check-out: ya no se reabre');
+  const h = db.habs.find((x) => x.id === Number(habId))!;
+  if (h.estancia) return error(409, `La habitación ${h.numero} ya tiene otra estadía en curso`);
+  if (!['LIMPIEZA', 'DESOCUPADA'].includes(h.estado)) return error(409, `La habitación está ${h.estado.toLowerCase()}: no se puede reabrir`);
+  h.estancia = { ...s.estancia, salidaPrevista: new Date(Math.max(Date.parse(s.estancia.salidaPrevista), Date.now() + 2 * 3_600_000)).toISOString() };
+  delete db.salidas[h.id];
+  cambiarEstado(h, 'OCUPADA', `Check-out corregido: ${motivo}`);
+  const r = db.reservas.find((x) => x.id === h.estancia!.reservaId);
+  if (r?.estado === 'FINALIZADA') r.estado = 'EN_CURSO';
+  marcar('correccion');
+  return vistaEstancia(h);
+}
+
+// ── Tiendita (venta directa) ────────────────────────────────────
+
+function venderTienda(b: Record<string, unknown>) {
+  const productos = R<Producto[]>('/productos');
+  const pedidas = (b.lineas as Array<{ productoId: number; cantidad: number }>) ?? [];
+  if (!pedidas.length) return error(400, 'Agrega al menos un producto');
+  const lineas = pedidas.map((l, i) => {
+    const p = productos.find((x) => x.id === l.productoId) ?? error(400, 'El producto no existe');
+    return { item: i + 1, descripcion: p.nombre, cantidad: l.cantidad, precio: Number(p.precio).toFixed(2), total: soles(Math.round(cent(p.precio) * l.cantidad)) };
+  });
+  const total = lineas.reduce((a, l) => a + cent(l.total), 0);
+  const pagos = (b.pagos as Array<{ metodoPagoId: number; monto: number; referencia?: string | null }>) ?? [];
+  const entregado = pagos.reduce((a, p) => a + cent(p.monto), 0);
+  if (pagos.some((p) => !metodo(p.metodoPagoId)?.es_efectivo) && entregado > total) return error(400, 'Con tarjeta, Yape o transferencia no hay vuelto');
+  if (entregado < total) return error(400, `Falta cobrar S/ ${soles(total - entregado)}`);
+  if (!db.caja) return error(409, 'La caja está cerrada. Ábrela en «Caja» para registrar cobros.', 'CAJA_CERRADA');
+  const tipo = (b.tipoComprobante as Comprobante['tipo']) ?? 'BOLETA';
+  const serie = tipo === 'INTERNO' ? 'I001' : 'B001';
+  db.correlativos[serie] = (db.correlativos[serie] ?? 0) + 1;
+  const numero = `${serie}-${String(db.correlativos[serie]).padStart(8, '0')}`;
+  const lima = new Date(Date.now() - 5 * 3_600_000).toISOString();
+  const gravada = Math.round(total / 1.18);
+  const empresa = R<{ ruc: string; razon_social: string; nombre_comercial: string | null }>('/organizacion/empresa');
+  const comp: Comprobante = {
+    id: id(), tipo, tipoDescripcion: tipo, numero, fecha: lima.slice(0, 10), hora: lima.slice(11, 19),
+    emisor: { ruc: empresa.ruc, razonSocial: empresa.razon_social, nombreComercial: empresa.nombre_comercial, direccion: 'Av. Bolognesi 123, Tacna', sucursal: 'Hotel Centro' },
+    cliente: { tipoDoc: '0', documento: '-', nombre: 'CLIENTES VARIOS', direccion: null },
+    lineas, gravada: soles(gravada), igv: soles(total - gravada), descuento: '0.00', descuentoMotivo: null, total: soles(total), letras: letras(soles(total)),
+    pagos: pagos.map((p) => ({ metodo: metodo(p.metodoPagoId)!.descripcion, monto: metodo(p.metodoPagoId)!.es_efectivo ? soles(cent(p.monto) - (entregado - total)) : soles(cent(p.monto)), referencia: p.referencia ?? null })),
+    estadoSunat: tipo === 'INTERNO' ? 'NO_APLICA' : 'PENDIENTE', reserva: null, cajero: usuarioActual().nombre as string,
+  };
+  db.comprobantes.unshift(comp);
+  db.caja.comprobantes?.push(comp.id);
+  for (const p of comp.pagos) movimientoCaja('VENTA', metodos().find((m) => m.descripcion === p.metodo)!.id, p.monto, `${numero} · tiendita`);
+  return { comprobanteId: comp.id, comprobante: numero, total: soles(total), vuelto: soles(entregado - total) };
+}
+
+// ── Turnos de caja y liquidaciones ──────────────────────────────
+
+/** Liquidación de un turno de la demo, con el mismo formato que la API. */
+function liquidacionDemo(c: CajaDemo, cierre: null | { fecha: string; conteo: Array<{ denominacion: number; cantidad: number }>; declarados: Array<{ metodoPagoId: number; monto: number }>; justificacion: string | null }): Liquidacion {
+  const s = sesionCaja(c)!;
+  const empresa = R<{ ruc: string; razon_social: string }>('/organizacion/empresa');
+  const ingresosEf = c.movimientos.filter((m) => m.tipo === 'INGRESO' && metodo(m.metodoId)?.es_efectivo).reduce((a, m) => a + cent(m.monto), 0);
+  const egresosEf = c.movimientos.filter((m) => m.tipo === 'EGRESO' && metodo(m.metodoId)?.es_efectivo).reduce((a, m) => a + cent(m.monto), 0);
+  const declarado = cierre ? cierre.conteo.reduce((a, x) => a + Math.round(x.denominacion * 100) * x.cantidad, 0) : null;
+  const comps = (c.comprobantes ?? []).map((i) => db.comprobantes.find((x) => x.id === i)).filter((x): x is Comprobante => !!x);
+  const porConcepto = new Map<string, number>();
+  for (const m of c.movimientos.filter((x) => x.tipo === 'INGRESO')) porConcepto.set(m.concepto, (porConcepto.get(m.concepto) ?? 0) + cent(m.monto));
+  let hospedaje = 0;
+  let consumos = 0;
+  for (const x of comps.filter((y) => y.estadoSunat !== 'ANULADO')) for (const l of x.lineas) if (l.descripcion.startsWith('Hospedaje')) hospedaje += cent(l.total); else consumos += cent(l.total);
+  const series = new Map<string, Comprobante[]>();
+  for (const x of [...comps].reverse()) series.set(x.numero.slice(0, 4), [...(series.get(x.numero.slice(0, 4)) ?? []), x]);
+  const nombreTipo: Record<string, string> = { BOLETA: 'Boleta de venta electrónica', FACTURA: 'Factura electrónica', INTERNO: 'Comprobante interno (no tributario)' };
+  return {
+    ...s, ciego: false, estado: cierre ? 'CERRADA' : 'ABIERTA',
+    empresa: empresa.razon_social, ruc: empresa.ruc, sucursal: 'Hotel Centro', numero: `LIQ-${String(c.id).padStart(6, '0')}`,
+    cierre: cierre?.fecha ?? null, esperado: s.efectivoEsperado, declarado: declarado === null ? null : soles(declarado),
+    diferencia: declarado === null ? null : soles(declarado - cent(s.efectivoEsperado!)), justificacion: cierre?.justificacion ?? null,
+    resumenEfectivo: { fondo: c.montoApertura, ingresos: soles(ingresosEf), egresos: soles(egresosEf), esperado: s.efectivoEsperado },
+    denominaciones: (cierre?.conteo ?? []).filter((x) => x.cantidad > 0).map((x) => ({ denominacion: x.denominacion.toFixed(2), tipo: x.denominacion >= 10 ? 'BILLETE' : 'MONEDA', cantidad: x.cantidad, subtotal: soles(Math.round(x.denominacion * 100) * x.cantidad) })),
+    arqueo: cierre ? s.porMetodo.map((m) => {
+      const esperado = m.efectivo ? cent(s.efectivoEsperado!) : cent(m.ingresos ?? 0) - cent(m.egresos ?? 0);
+      const dec = m.efectivo ? declarado! : cent(cierre.declarados.find((d) => d.metodoPagoId === m.metodoPagoId)?.monto ?? 0);
+      return { metodo: m.metodo, esperado: soles(esperado), declarado: soles(dec), diferencia: soles(dec - esperado) };
+    }) : [],
+    ingresosPorConcepto: [...porConcepto.entries()].map(([concepto, v]) => ({ concepto, monto: soles(v) })),
+    ventasPorRubro: [...(hospedaje ? [{ rubro: 'Hospedaje', monto: soles(hospedaje) }] : []), ...(consumos ? [{ rubro: 'Consumos y tiendita', monto: soles(consumos) }] : [])],
+    egresos: c.movimientos.filter((m) => m.tipo === 'EGRESO').map((m) => ({ fecha: m.fecha, concepto: m.concepto, descripcion: m.descripcion, documento: null, usuario: m.usuario, monto: m.monto })),
+    comprobantesPorSerie: [...series.entries()].map(([serie, xs]) => ({
+      serie, tipo: nombreTipo[xs[0].tipo] ?? xs[0].tipo, desde: xs[0].numero, hasta: xs[xs.length - 1].numero, cantidad: xs.length,
+      anulados: xs.filter((x) => x.estadoSunat === 'ANULADO').length, total: soles(xs.filter((x) => x.estadoSunat !== 'ANULADO').reduce((a, x) => a + cent(x.total), 0)),
+    })),
+    comprobantes: [...comps].reverse().map((x) => ({ id: x.id, numero: x.numero, tipo: nombreTipo[x.tipo] ?? x.tipo, cliente: x.cliente.nombre, total: x.total, estado: x.estadoSunat, hora: x.hora.slice(0, 5) })),
+    revision: cierre ? { estado: 'PENDIENTE', revisor: null, fecha: null, comentario: null, puedoRevisar: false } : null,
+  };
+}
+
+const filaDe = (l: Liquidacion, username: string): FilaSesion => ({
+  id: l.id, caja: 'Recepción 1', cajero: l.usuario, username, apertura: l.apertura, cierre: l.cierre, estado: l.cierre ? 'CERRADA' : 'ABIERTA',
+  comprobantes: (l.comprobantes as unknown[]).length, esperado: l.cierre ? (l.esperado as string) : null, declarado: (l.declarado as string | null) ?? null,
+  diferencia: (l.diferencia as string | null) ?? null, revision: l.cierre ? 'PENDIENTE' : null,
+});
+
+/** La revisión guardada en la demo pisa la de la foto; puede revisar quien supervisa caja y no es el cajero. */
+function conRevision<T extends { id: number; usuario?: string; revision: Liquidacion['revision'] | Revision | null }>(x: T): T {
+  const r = db.revisiones[x.id];
+  if (typeof x.revision === 'string' || x.revision === null) return (r ? { ...x, revision: r.estado } : x);
+  const rev = r ? { ...r } : x.revision;
+  return { ...x, revision: { ...rev, puedoRevisar: rev.estado === 'PENDIENTE' && tienePermiso('caja.supervisar') && x.usuario !== usuarioActual().nombre } };
+}
+
+function sesionesCaja(q: URLSearchParams): FilaSesion[] {
+  const desde = q.get('desde') ?? hoyLima();
+  const hasta = q.get('hasta') ?? hoyLima();
+  const propias = db.cerradas.map((x) => x.fila);
+  if (db.caja) propias.unshift(filaDe(liquidacionDemo(db.caja, null), db.caja.username ?? db.usuario ?? 'admin'));
+  const todas = [...propias, ...correrFechas(F.sesiones ?? [], corrimiento())].filter((x) => fechaDe(x.apertura) >= desde && fechaDe(x.apertura) <= hasta);
+  // Sin supervisión ni reportes, cada cajero ve solo sus turnos
+  const ve = tienePermiso('caja.supervisar') || tienePermiso('reporte.ver') ? todas : todas.filter((x) => x.username === db.usuario);
+  return ve.map(conRevision);
+}
+
+function liquidacion(idS: number): Liquidacion {
+  const propia = db.cerradas.find((x) => x.liquidacion.id === idS)?.liquidacion ?? (db.caja?.id === idS ? liquidacionDemo(db.caja, null) : null);
+  const foto = F.liquidaciones?.[String(idS)];
+  const l = propia ?? (foto ? correrFechas(foto, corrimiento()) : error(404, 'En la demostración se ve la liquidación de los turnos de los últimos 10 días'));
+  return conRevision(l);
+}
+
+/** Consulta capturada de la API (reportes, liquidación diaria): busca la de las fechas pedidas corridas a la captura. */
+function capturada(ruta: string, q: URLSearchParams): unknown {
+  const dias = corrimiento();
+  for (const d of dias ? [dias, 0] : [0]) {
+    const p = [...q.entries()].filter(([k]) => ['desde', 'hasta', 'fecha'].includes(k)).map(([k, v]) => [k, sumarDias(v, -d)]).sort(([a], [b]) => a.localeCompare(b));
+    const qs = new URLSearchParams(p).toString();
+    let v = F.consultas?.[qs ? `${ruta}?${qs}` : ruta] as { $ref?: string } | undefined;
+    if (v?.$ref) v = F.consultas[v.$ref] as typeof v;
+    if (v) return correrFechas(v, d);
+  }
+  return undefined;
+}
+
 const SOLO_SISTEMA = 'En la demostración web esta acción no se guarda. Pruébala en el sistema instalado.';
 
 /** Atiende una petición como lo haría la API. */
@@ -641,7 +869,7 @@ function ventasDemo(q: URLSearchParams) {
   const tipo = q.get('tipo');
   const estado = q.get('estado');
   const texto = (q.get('q') ?? '').toLowerCase();
-  const todas = [...db.comprobantes.map(filaVenta), ...correrFechas(F.ventas, dias)];
+  const todas = [...db.comprobantes.map(filaVenta), ...correrFechas(F.ventas, dias).map((v) => (db.anulados.includes(v.id) ? { ...v, estadoSunat: 'ANULADO' } : v))];
   const filas = todas.filter((v) => v.fecha >= desde && v.fecha <= hasta && (!tipo || v.tipo === tipo) && (!estado || v.estadoSunat === estado) && (!texto || `${v.cliente} ${v.documento} ${v.numero}`.toLowerCase().includes(texto)));
   const validas = filas.filter((v) => v.estadoSunat !== 'ANULADO');
   const porTipo = new Map<string, { codigo: string; nombre: string; cantidad: number; total: number }>();
@@ -664,7 +892,7 @@ function ventasDemo(q: URLSearchParams) {
 function comprobanteFoto(idComp: number): Comprobante {
   const dias = diasEntre(F.hoy, hoyLima());
   const capturado = F.comprobantes[String(idComp)];
-  if (capturado) return correrFechas(capturado, dias);
+  if (capturado) return { ...correrFechas(capturado, dias), ...(db.anulados.includes(idComp) && { estadoSunat: 'ANULADO' }) };
   const v = correrFechas(F.ventas.find((x) => x.id === idComp), dias);
   if (!v) return error(404, 'El comprobante no existe');
   const empresa = R<{ ruc: string; razon_social: string; nombre_comercial: string | null }>('/organizacion/empresa');
@@ -760,7 +988,23 @@ export async function responder<T>(rutaCompleta: string, init: RequestInit): Pro
     const hist = m(/^\/hospedaje\/habitaciones\/(\d+)\/historial$/);
     if (hist) return salida(db.habs.find((h) => h.id === Number(hist[1]))?.historial ?? []);
     if (ruta === '/hospedaje/tarifas/historial') return salida([]);
-    if (ruta === '/caja') return salida({ cajas: [{ id: 1, nombre: 'Recepción 1' }], sesion: sesionCaja(), ultimoCierre: db.ultimoCierre });
+    if (ruta === '/caja') return salida({ cajas: [{ id: 1, nombre: 'Recepción 1' }], sesion: sesionCaja(db.caja, !tienePermiso('caja.supervisar')), ultimoCierre: db.ultimoCierre });
+    if (ruta === '/caja/sesiones') return salida(sesionesCaja(q));
+    const liq = m(/^\/caja\/sesiones\/(\d+)\/liquidacion$/);
+    if (liq) return salida(liquidacion(Number(liq[1])));
+    if (ruta === '/caja/liquidacion-diaria') {
+      const d = capturada(ruta, q) as (Record<string, unknown> & { turnos: Array<{ id: number }> }) | undefined;
+      if (!d) return error(404, 'En la demostración la liquidación diaria está para los últimos 10 días');
+      // Los turnos abiertos o cerrados en la demo se suman a los del día
+      const fecha = q.get('fecha') ?? hoyLima();
+      const propios = sesionesCaja(new URLSearchParams({ desde: fecha, hasta: fecha })).filter((x) => x.id === db.caja?.id || db.cerradas.some((c) => c.fila.id === x.id));
+      const turnos = [...propios.map((x) => ({ id: x.id, numero: `LIQ-${String(x.id).padStart(6, '0')}`, caja: x.caja, cajero: x.cajero, apertura: x.apertura, cierre: x.cierre, estado: x.estado, fondo: db.caja?.id === x.id ? db.caja.montoApertura : '0.00', esperado: x.esperado, declarado: x.declarado, diferencia: x.diferencia, justificacion: null, revision: x.revision, revisor: null })), ...d.turnos.map((t) => ({ ...t, revision: db.revisiones[t.id]?.estado ?? (t as { revision?: string }).revision }))];
+      return salida({ ...d, turnos });
+    }
+    const ultima = m(/^\/estancias\/habitacion\/(\d+)\/ultima$/);
+    if (ultima) return salida(ultimaSalida(Number(ultima[1])));
+    const rep = m(/^\/reportes\/([a-z-]+)$/);
+    if (rep) return salida(capturada(ruta, q) ?? error(404, 'En la demostración los reportes están para los rangos rápidos: hoy, ayer, 7 y 30 días, este mes y el anterior.'));
     const porHab = m(/^\/estancias\/habitacion\/(\d+)$/);
     if (porHab) return salida(vistaEstancia(db.habs.find((h) => h.id === Number(porHab[1])) ?? error(404, 'La habitación no existe')));
     const est = m(/^\/estancias\/(\d+)$/);
@@ -770,10 +1014,6 @@ export async function responder<T>(rutaCompleta: string, init: RequestInit): Pro
       return salida(resumenGerencial(q));
     }
     if (ruta === '/comprobantes/ventas') return salida(ventasDemo(q));
-    if (ruta === '/caja/cierres') {
-      const ms = Date.now() - Date.parse(F.capturado);
-      return salida(F.cierres.map((c) => ({ ...c, apertura: new Date(Date.parse(c.apertura) + ms).toISOString(), cierre: new Date(Date.parse(c.cierre) + ms).toISOString() })));
-    }
     if (ruta === '/comprobantes') {
       return salida(db.comprobantes.filter((c) => c.fecha === hoyLima()).map((c) => ({ id: c.id, tipo: c.tipo, numero: c.numero, cliente: c.cliente.nombre, total: c.total, estadoSunat: c.estadoSunat, hora: c.hora.slice(0, 5) })));
     }
@@ -796,7 +1036,7 @@ export async function responder<T>(rutaCompleta: string, init: RequestInit): Pro
 
   if (ruta === '/caja/abrir') {
     if (db.caja) return error(409, 'Ya hay una caja abierta en la sucursal');
-    db.caja = { id: id(), apertura: new Date().toISOString(), montoApertura: Number(b.monto).toFixed(2), usuario: usuarioActual().nombre, movimientos: [] };
+    db.caja = { id: id(), apertura: new Date().toISOString(), montoApertura: Number(b.monto).toFixed(2), usuario: usuarioActual().nombre as string, username: db.usuario ?? 'admin', movimientos: [], comprobantes: [] };
     marcar('caja');
     return salida(sesionCaja());
   }
@@ -813,6 +1053,8 @@ export async function responder<T>(rutaCompleta: string, init: RequestInit): Pro
     if (declarado !== cent(esperado) && String(b.justificacion ?? '').trim().length < 10) error(400, 'La caja no cuadra: explica la diferencia (al menos 10 caracteres) antes de cerrar');
     const res = { ...s, estado: 'CERRADA' as const, cierre: new Date().toISOString(), esperado, declarado: soles(declarado), diferencia: soles(declarado - cent(esperado)) };
     db.ultimoCierre = { id: s.id, cierre: res.cierre, esperado: res.esperado, declarado: res.declarado, diferencia: res.diferencia, usuario: s.usuario };
+    const l = liquidacionDemo(db.caja!, { fecha: res.cierre, conteo, declarados: (b.declarados as Array<{ metodoPagoId: number; monto: number }>) ?? [], justificacion: (b.justificacion as string) || null });
+    db.cerradas.unshift({ liquidacion: l, fila: filaDe(l, db.caja!.username ?? db.usuario ?? 'admin') });
     db.caja = null;
     marcar('cierre');
     return salida(res);
@@ -913,6 +1155,21 @@ export async function responder<T>(rutaCompleta: string, init: RequestInit): Pro
     if (b.telefono !== undefined) c.telefono = (b.telefono as string) || null;
     if (typeof b.pais === 'string') c.pais = b.pais;
     return salida(c);
+  }
+  const anularIng = m(/^\/estancias\/(\d+)\/anular$/);
+  if (anularIng) return salida(anularIngreso(habDeEstancia(Number(anularIng[1])), b));
+  const reabrir = m(/^\/estancias\/(\d+)\/reabrir$/);
+  if (reabrir) return salida(reabrirSalida(Number(reabrir[1]), b));
+  if (ruta === '/ventas' && metodoHttp === 'POST') return salida(venderTienda(b));
+  const revision = m(/^\/caja\/sesiones\/(\d+)\/revision$/);
+  if (revision && metodoHttp === 'PATCH') {
+    if (!tienePermiso('caja.supervisar')) return error(403, 'No tienes permiso para esta acción');
+    const l = liquidacion(Number(revision[1]));
+    if (!l.cierre) return error(409, 'El turno sigue abierto');
+    if (l.usuario === usuarioActual().nombre) return error(409, 'No puedes revisar tu propio turno');
+    if (b.estado === 'OBSERVADA' && String(b.comentario ?? '').trim().length < 5) return error(400, 'Escribe la observación');
+    db.revisiones[l.id] = { estado: b.estado as Revision, revisor: usuarioActual().nombre as string, fecha: new Date().toISOString(), comentario: (b.comentario as string) || null };
+    return salida(liquidacion(l.id));
   }
   const co = m(/^\/estancias\/(\d+)\/(checkout|cobro)$/);
   if (co) return salida(cobrar(habDeEstancia(Number(co[1])), b, co[2] === 'checkout'));
