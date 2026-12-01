@@ -16,6 +16,7 @@ const iconos = {
   hotel: 'M3 21h18M5 21V5l7-2 7 2v16M9 9h1M14 9h1M9 13h1M14 13h1M10 21v-4h4v4',
   clientes: 'M4 5h16v14H4zM8 10a2 2 0 1 0 4 0 2 2 0 1 0-4 0M6.5 16c.5-1.7 1.9-2.6 3.5-2.6s3 .9 3.5 2.6M15 9h3M15 12h3',
   libro: 'M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3zM5 17a3 3 0 0 1 3-3h11M9 8h6',
+  gerencia: 'M4 20V10M10 20V4M16 20v-7M22 20H2',
 };
 
 function Icono({ d }: { d: string }) {
@@ -53,6 +54,8 @@ export function Layout() {
   const logout = useLogout();
   const cambiar = useCambiarSucursal();
   const { cierreEn, seguir } = useInactividad(sesion?.inactividadMin);
+  // Gerencia (solo reportes) entra a su panel; el tablero queda como consulta
+  const soloGerencia = puede(sesion, 'reporte.ver') && !puede(sesion, 'estancia.checkin') && !puede(sesion, 'habitacion.gestionar');
   const { data: empresa } = useQuery({ queryKey: ['empresa'], queryFn: () => api<{ razon_social: string; ruc: string; sunat_entorno: string }>('/organizacion/empresa') });
   const { data: sucursales } = useQuery({ queryKey: ['sucursales'], queryFn: () => api<Array<{ id: number; nombre: string }>>('/organizacion/sucursales') });
 
@@ -71,8 +74,14 @@ export function Layout() {
           <button className="text-xs text-white/70 underline-offset-2 hover:underline lg:hidden" onClick={() => logout.mutate()}>Cerrar sesión</button>
         </div>
         <nav className="-mx-1 flex gap-1 overflow-x-auto px-1 pb-1 lg:mx-0 lg:flex-col lg:overflow-visible lg:px-0 lg:pb-0" aria-label="Menú principal">
-          <span className="hidden px-3 pt-1 pb-1 text-[11px] tracking-widest text-white/45 uppercase lg:block">Hotel</span>
-          <Enlace to="/" icono={iconos.tablero}>Tablero de habitaciones</Enlace>
+          {puede(sesion, 'reporte.ver') && (
+            <>
+              <span className="hidden px-3 pt-1 pb-1 text-[11px] tracking-widest text-white/45 uppercase lg:block">Gerencia</span>
+              <Enlace to="/gerencia" icono={iconos.gerencia}>Panel gerencial</Enlace>
+            </>
+          )}
+          <span className={clsx('hidden px-3 pb-1 text-[11px] tracking-widest text-white/45 uppercase lg:block', puede(sesion, 'reporte.ver') ? 'pt-3' : 'pt-1')}>Hotel</span>
+          <Enlace to={soloGerencia ? '/tablero' : '/'} icono={iconos.tablero}>Tablero de habitaciones</Enlace>
           <Enlace to="/plano" icono={iconos.plano}>Plano del hotel</Enlace>
           {puede(sesion, 'reserva.ver') && <Enlace to="/reservas" icono={iconos.reservas}>Reservas</Enlace>}
           {(puede(sesion, 'reserva.ver') || puede(sesion, 'cliente.gestionar')) && <Enlace to="/clientes" icono={iconos.clientes}>Clientes</Enlace>}
