@@ -100,28 +100,34 @@ describe('Observaciones de gerencia (e2e)', () => {
     expect((await patch(`/productos/${p.body.id}`, { precio: 15 })).body).toMatchObject({ precio: '15.00' });
     expect((await patch(`/productos/${p.body.id}`, { activo: false })).body).toMatchObject({ activo: false });
     expect(((await get('/productos')).body as Array<{ id: number }>).map((x) => x.id)).not.toContain(p.body.id);
-    expect((await post('/ventas', { tipoComprobante: 'INTERNO', lineas: [{ productoId: p.body.id, cantidad: 1 }], pagos: [{ metodoPagoId: metodo.EFECTIVO, monto: 15 }] })).status).toBe(400);
     // Solo administración configura productos
     const cajero = await login(['comprobante.emitir', 'caja.abrir']);
     expect((await post('/productos', { nombre: 'Otro', categoriaId: cat.body.id, precio: 2 }, cajero.cookie)).status).toBe(403);
   });
 
-  it('venta directa de la tiendita: boleta a clientes varios, vuelto y entrada a caja', async () => {
-    const [agua, desayuno] = await Promise.all([
+  it('tiendita de la habitación: los consumos se cargan a la cuenta y se cobran con la estadía', async () => {
+    const [agua, snack] = await Promise.all([
       prisma.producto.findFirstOrThrow({ where: { codigo: 'AGUA625' } }),
-      prisma.producto.findFirstOrThrow({ where: { codigo: 'DESAYUNO' } }),
+      prisma.producto.findFirstOrThrow({ where: { codigo: 'SNACK' } }),
     ]);
-    const v = await post('/ventas', { tipoComprobante: 'BOLETA', lineas: [{ productoId: agua.id, cantidad: 2 }, { productoId: agua.id, cantidad: 1 }], pagos: [{ metodoPagoId: metodo.EFECTIVO, monto: 10 }] });
-    expect(v.status).toBe(201);
-    expect(v.body).toMatchObject({ total: (Number(agua.precio_venta) * 3).toFixed(2), vuelto: (10 - Number(agua.precio_venta) * 3).toFixed(2) });
-    const comp = await get(`/comprobantes/${v.body.comprobanteId}`);
-    expect(comp.body).toMatchObject({ cliente: expect.objectContaining({ nombre: 'CLIENTES VARIOS' }) });
-    const caja = (await get('/caja')).body.sesion as { movimientos: Array<{ descripcion: string; monto: string }> };
-    expect(caja.movimientos.find((m) => m.descripcion?.startsWith(v.body.comprobante))).toMatchObject({ monto: (Number(agua.precio_venta) * 3).toFixed(2) });
-    // Una boleta de más de S/ 700 exige identificar al comprador
-    expect((await post('/ventas', { tipoComprobante: 'BOLETA', lineas: [{ productoId: desayuno.id, cantidad: 99 }], pagos: [{ metodoPagoId: metodo.EFECTIVO, monto: 2000 }] })).status).toBe(400);
-    // Pago insuficiente
-    expect((await post('/ventas', { tipoComprobante: 'INTERNO', lineas: [{ productoId: agua.id, cantidad: 1 }], pagos: [{ metodoPagoId: metodo.EFECTIVO, monto: 0.5 }] })).status).toBe(400);
+    const e = await post('/estancias', { habitacionId: hab().id, clienteId: await persona(), canalId, turnoId: turno24, cantidad: 1, procedencia: 'Tacna', motivoViaje: 'Turismo' });
+    expect(e.status).toBe(201);
+    const antes = Number(e.body.cuenta.saldo);
+    const r = await post(`/estancias/${e.body.id}/consumos`, { lineas: [{ productoId: agua.id, cantidad: 2 }, { productoId: snack.id, cantidad: 1 }, { productoId: agua.id, cantidad: 1 }] });
+    expect(r.status).toBe(200);
+    const total = Number(agua.precio_venta) * 3 + Number(snack.precio_venta);
+    expect(r.body).toMatchObject({ productos: 2, total: total.toFixed(2) });
+    const cuenta = (await get(`/estancias/${e.body.id}`)).body;
+    expect(Number(cuenta.cuenta.saldo)).toBeCloseTo(antes + total, 2);
+    expect((cuenta.cargos as Array<{ descripcion: string; cantidad: number }>).find((c) => c.descripcion === agua.nombre)).toMatchObject({ cantidad: 3 });
+    // Producto desactivado, estadía de otra sucursal o sin permiso: no se carga
+    const inactivo = await prisma.producto.create({ data: { empresa_id: agua.empresa_id, categoria_id: agua.categoria_id, codigo: `X-${randomBytes(3).toString('hex')}`, nombre: 'Retirado', unidad_medida_id: agua.unidad_medida_id, tipo_afectacion_igv_id: agua.tipo_afectacion_igv_id, precio_venta: 1, activo: false } });
+    expect((await post(`/estancias/${e.body.id}/consumos`, { lineas: [{ productoId: inactivo.id, cantidad: 1 }] })).status).toBe(400);
+    expect((await post('/estancias/999999999/consumos', { lineas: [{ productoId: agua.id, cantidad: 1 }] })).status).toBe(404);
+    const limpieza = await login(['habitacion.cambiar_estado']);
+    expect((await post(`/estancias/${e.body.id}/consumos`, { lineas: [{ productoId: agua.id, cantidad: 1 }] }, limpieza.cookie)).status).toBe(403);
+    // Ya no existe la venta directa: la tiendita es solo para las habitaciones
+    expect((await post('/ventas', { tipoComprobante: 'INTERNO', lineas: [{ productoId: agua.id, cantidad: 1 }], pagos: [] })).status).toBe(404);
   });
 
   describe('liquidación de caja formal', () => {

@@ -21,7 +21,7 @@ export interface DatosEmision {
 }
 
 /**
- * Crea el comprobante con su detalle (check-out, cobro adelantado y venta directa usan esta misma emisión): la serie del
+ * Crea el comprobante con su detalle (check-out y cobro adelantado usan esta misma emisión): la serie del
  * usuario o una libre (RF-FAC-02), el correlativo con bloqueo de fila dentro de la transacción del llamador, y cada línea
  * con su base e IGV (precios con IGV incluido).
  */
@@ -63,5 +63,3 @@ export async function crearComprobante(tx: Tx, series: SeriesService, d: DatosEm
     },
   });
 }
-
-export const numeroComprobante = (c: { serie: string; numero: number }) => `${c.serie}-${String(c.numero).padStart(8, '0')}`;
