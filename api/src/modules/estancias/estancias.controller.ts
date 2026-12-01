@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, HttpCode, Param, ParseIntPipe, Post, Query } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Delete, Get, HttpCode, Param, ParseIntPipe, Post, Query } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import { z } from 'zod';
 import { RequierePermiso } from '../auth/permisos.decorator';
@@ -29,6 +29,13 @@ const CheckoutSchema = z.object({
   serieId: Id.optional(),
   descuento: z.object({ tipo: z.enum(['MONTO', 'PORCENTAJE']), valor: z.number(), motivo: z.string().max(400) }).optional(),
   pagos: z.array(z.object({ metodoPagoId: Id, monto: z.number().positive().max(999_999), referencia: z.string().max(60).nullable().optional() })).max(6).default([]),
+});
+const VentasSchema = z.object({
+  desde: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  hasta: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  tipo: z.enum(['BOLETA', 'FACTURA', 'INTERNO', 'NOTA_CREDITO', 'NOTA_DEBITO']).optional(),
+  estado: z.enum(['PENDIENTE', 'ENVIADO', 'ACEPTADO', 'OBSERVADO', 'RECHAZADO', 'ANULADO', 'POR_ANULAR', 'NO_APLICA']).optional(),
+  q: z.string().trim().max(60).optional(),
 });
 const FechaSchema = z.object({ fecha: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional() });
 
@@ -123,6 +130,14 @@ export class EstanciasController {
   @HttpCode(200)
   checkout(@UsuarioActual() u: UsuarioSesion, @Param('id', ParseIntPipe) id: number, @Body(new ZodValidationPipe(CheckoutSchema)) body: z.infer<typeof CheckoutSchema>) {
     return this.svc.checkout(u, id, body);
+  }
+
+  /** Ventas del periodo con filtros (RF-REP-05). */
+  @RequierePermiso('comprobante.emitir', 'reporte.ver', 'caja.abrir')
+  @Get('comprobantes/ventas')
+  ventas(@UsuarioActual() u: UsuarioSesion, @Query(new ZodValidationPipe(VentasSchema)) q: z.infer<typeof VentasSchema>) {
+    if (q.desde > q.hasta) throw new BadRequestException('«Hasta» no puede ser antes de «desde»');
+    return this.comprobantes.ventas(u.sucursalId, q);
   }
 
   @Get('comprobantes')

@@ -67,4 +67,21 @@ describe('Reportes · panel gerencial (e2e)', () => {
       await prisma.sucursal.delete({ where: { id: ajena.id } });
     }
   });
+
+  it('ventas del periodo con filtros (RF-REP-05)', async () => {
+    const limpieza = await login(['habitacion.cambiar_estado']);
+    expect((await http().get(`/api/comprobantes/ventas?desde=${desde}&hasta=${hoy}`).set('Cookie', limpieza)).status).toBe(403);
+    const c = await login(['reporte.ver']);
+    expect((await http().get(`/api/comprobantes/ventas?desde=${hoy}&hasta=${desde}`).set('Cookie', c)).status).toBe(400);
+    const todas = await http().get(`/api/comprobantes/ventas?desde=${desde}&hasta=${hoy}`).set('Cookie', c);
+    expect(todas.status).toBe(200);
+    const validas = todas.body.filas.filter((f: { estadoSunat: string }) => f.estadoSunat !== 'ANULADO');
+    if (!todas.body.truncado) {
+      expect(todas.body.resumen.cantidad).toBe(validas.length);
+      expect(Math.round(Number(todas.body.resumen.total) * 100)).toBe(validas.reduce((s: number, f: { total: string }) => s + Math.round(Number(f.total) * 100), 0));
+    }
+    const boletas = await http().get(`/api/comprobantes/ventas?desde=${desde}&hasta=${hoy}&tipo=BOLETA`).set('Cookie', c);
+    expect(boletas.body.filas.every((f: { tipo: string }) => f.tipo === 'BOLETA')).toBe(true);
+    expect((await http().get(`/api/comprobantes/ventas?desde=${desde}&hasta=${hoy}&tipo=OTRO`).set('Cookie', c)).status).toBe(400);
+  });
 });

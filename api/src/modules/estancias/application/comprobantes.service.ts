@@ -1,3 +1,4 @@
+import { Prisma } from '@prisma/client';
 import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { armarComprobante, EstructuraComprobanteError } from '../../facturacion/domain/comprobante';
@@ -90,6 +91,53 @@ export class ComprobantesService {
       if (e instanceof EstructuraComprobanteError) throw new ConflictException(e.message);
       throw e;
     }
+  }
+
+  /**
+   * Ventas del periodo (RF-REP-05): comprobantes con su cliente, pago y estado ante SUNAT, filtrables por tipo,
+   * estado y texto. Devuelve hasta 1000 filas y los totales del filtro completo.
+   */
+  async ventas(sucursalId: number, f: { desde: string; hasta: string; tipo?: string; estado?: string; q?: string }) {
+    const where: Prisma.comprobanteWhereInput = {
+      sucursal_id: sucursalId,
+      fecha_emision: { gte: new Date(`${f.desde}T00:00:00Z`), lte: new Date(`${f.hasta}T00:00:00Z`) },
+      ...(f.tipo && { tipo_comprobante: { codigo: f.tipo } }),
+      ...(f.estado && { estado_sunat: f.estado as Prisma.comprobanteWhereInput['estado_sunat'] }),
+      ...(f.q && { OR: [{ cliente_nombre: { contains: f.q } }, { cliente_num_doc: { contains: f.q } }, ...(/^\d+$/.test(f.q) ? [{ numero: Number(f.q) }] : [])] }),
+    };
+    const [filas, totales] = await Promise.all([
+      this.prisma.comprobante.findMany({
+        where,
+        orderBy: [{ fecha_emision: 'desc' }, { hora_emision: 'desc' }, { id: 'desc' }],
+        take: 1000,
+        include: {
+          tipo_comprobante: { select: { codigo: true, descripcion: true } },
+          comprobante_pago: { select: { metodo_pago: { select: { descripcion: true } } } },
+          usuario: { select: { username: true } },
+        },
+      }),
+      this.prisma.comprobante.groupBy({ by: ['tipo_comprobante_id', 'estado_sunat'], where, _count: { _all: true }, _sum: { total: true } }),
+    ]);
+    const tipos = await this.prisma.tipo_comprobante.findMany({ select: { id: true, codigo: true, descripcion: true } });
+    const validos = totales.filter((t) => t.estado_sunat !== 'ANULADO');
+    return {
+      filas: filas.map((c) => ({
+        id: Number(c.id), tipo: c.tipo_comprobante.codigo, tipoNombre: c.tipo_comprobante.descripcion, numero: `${c.serie}-${String(c.numero).padStart(8, '0')}`,
+        fecha: c.fecha_emision.toISOString().slice(0, 10), hora: c.hora_emision.toISOString().slice(11, 16),
+        cliente: c.cliente_nombre, documento: c.cliente_num_doc, total: c.total.toFixed(2), estadoSunat: c.estado_sunat,
+        metodos: [...new Set(c.comprobante_pago.map((p) => p.metodo_pago.descripcion))], usuario: c.usuario.username,
+      })),
+      truncado: filas.length === 1000,
+      resumen: {
+        cantidad: validos.reduce((s, t) => s + t._count._all, 0),
+        total: validos.reduce((s, t) => s + Number(t._sum.total ?? 0), 0).toFixed(2),
+        porTipo: tipos.map((t) => {
+          const de = validos.filter((x) => x.tipo_comprobante_id === t.id);
+          return { codigo: t.codigo, nombre: t.descripcion, cantidad: de.reduce((s, x) => s + x._count._all, 0), total: de.reduce((s, x) => s + Number(x._sum.total ?? 0), 0).toFixed(2) };
+        }).filter((t) => t.cantidad > 0),
+        anulados: totales.filter((t) => t.estado_sunat === 'ANULADO').reduce((s, t) => s + t._count._all, 0),
+      },
+    };
   }
 
   async listar(sucursalId: number, fecha: string) {

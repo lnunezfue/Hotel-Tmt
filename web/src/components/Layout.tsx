@@ -87,7 +87,7 @@ export function Layout() {
           {(puede(sesion, 'reserva.ver') || puede(sesion, 'cliente.gestionar')) && <Enlace to="/clientes" icono={iconos.clientes}>Clientes</Enlace>}
           {(puede(sesion, 'estancia.checkin') || puede(sesion, 'reporte.ver')) && <Enlace to="/libro-huespedes" icono={iconos.libro}>Libro de huéspedes</Enlace>}
           {puede(sesion, 'caja.abrir') && <Enlace to="/caja" icono={iconos.caja}>Caja</Enlace>}
-          <Enlace to="/ventas" icono={iconos.ventas} proximo="F3">Ventas y comprobantes</Enlace>
+          {(puede(sesion, 'comprobante.emitir') || puede(sesion, 'reporte.ver') || puede(sesion, 'caja.abrir')) && <Enlace to="/ventas" icono={iconos.ventas}>Ventas y comprobantes</Enlace>}
           {(puede(sesion, 'usuario.ver') || puede(sesion, 'habitacion.gestionar') || puede(sesion, 'config.empresa')) && (
             <span className="hidden px-3 pt-3 pb-1 text-[11px] tracking-widest text-white/45 uppercase lg:block">Configuración</span>
           )}

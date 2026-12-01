@@ -7,6 +7,7 @@ import { Layout } from './components/Layout';
 import { LoginPage } from './pages/LoginPage';
 import { TableroPage } from './pages/TableroPage';
 import { GerenciaPage } from './pages/GerenciaPage';
+import { VentasPage } from './pages/VentasPage';
 import { ReservasPage } from './pages/ReservasPage';
 import { PlanoPage } from './pages/PlanoPage';
 import { CajaPage } from './pages/CajaPage';
@@ -62,6 +63,7 @@ createRoot(document.getElementById('root')!).render(
           <Route element={<Protegida><Layout /></Protegida>}>
             <Route index element={<Inicio />} />
             <Route path="tablero" element={<TableroPage />} />
+            <Route path="ventas" element={<Protegida permiso={['comprobante.emitir', 'reporte.ver', 'caja.abrir']}><VentasPage /></Protegida>} />
             <Route path="gerencia" element={<Protegida permiso="reporte.ver"><GerenciaPage /></Protegida>} />
             <Route path="plano" element={<PlanoPage />} />
             <Route path="caja" element={<Protegida permiso="caja.abrir"><CajaPage /></Protegida>} />
