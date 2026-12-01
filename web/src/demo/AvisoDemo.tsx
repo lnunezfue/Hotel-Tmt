@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import clsx from 'clsx';
 import type { PasoRecorrido } from './servidor';
@@ -21,6 +21,7 @@ const PASOS: Array<{ id: PasoRecorrido; titulo: string; como: string; ir: string
 /** Recorrido guiado de la demostración web: muestra el proceso completo y marca cada paso cuando se hace. */
 export function AvisoDemo() {
   const qc = useQueryClient();
+  const [verTodos, setTodos] = useState(false);
   const [hecho, setHecho] = useState<Partial<Record<PasoRecorrido, boolean>>>({});
   const { data: sesion } = useSesion();
   // Lo que eligió quien mira la demo; si no eligió, abierto solo para recepción en pantalla grande
@@ -47,7 +48,20 @@ export function AvisoDemo() {
       window.removeEventListener('demo-cambio', leer);
     };
   }, []);
+  // Al usar la aplicación el recorrido se achica a una barra; vuelve a abrirse al completar un paso o al tocarlo
+  const [minimizado, setMinimizado] = useState(false);
+  const caja = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const fuera = (e: PointerEvent) => { if (caja.current && !caja.current.contains(e.target as Node)) setMinimizado(true); };
+    document.addEventListener('pointerdown', fuera);
+    return () => document.removeEventListener('pointerdown', fuera);
+  }, []);
   const alternar = () => {
+    if (abierto && minimizado) {
+      setMinimizado(false);
+      return;
+    }
+    setMinimizado(false);
     setEleccion(!abierto);
     try {
       localStorage.setItem('hotel-demo-recorrido', abierto ? 'cerrado' : 'abierto');
@@ -64,21 +78,27 @@ export function AvisoDemo() {
   }
   const hechos = PASOS.filter((p) => hecho[p.id]).length;
   const siguiente = PASOS.find((p) => !hecho[p.id]);
+  const todos = verTodos || !siguiente;
+  useEffect(() => {
+    if (hechos > 0) setMinimizado(false);
+  }, [hechos]);
+  const expandido = abierto && !minimizado;
   if (!sesion) return null;
 
   return (
-    <div className="fixed bottom-3 left-3 z-30 lg:left-[252px] w-[min(360px,calc(100vw-24px))] overflow-hidden rounded-xl bg-tinta text-white shadow-2xl print:hidden">
-      <button onClick={alternar} className="flex w-full items-center justify-between gap-3 px-4 py-2.5 text-left" aria-expanded={abierto}>
+    <div ref={caja} className="recorrido-demo fixed right-3 bottom-3 z-30 w-[min(340px,calc(100vw-24px))] overflow-hidden rounded-xl bg-tinta text-white shadow-2xl print:hidden">
+      <button onClick={alternar} className="flex w-full items-center justify-between gap-3 px-4 py-2.5 text-left" aria-expanded={expandido}>
         <span>
           <span className="block text-sm font-semibold">Recorrido guiado · {hechos}/{PASOS.length}</span>
-          <span className="block text-[11px] text-white/70">Demostración con datos de ejemplo</span>
+          <span className="block text-[11px] text-white/70">{!expandido && siguiente ? `Sigue: ${siguiente.titulo}` : 'Demostración con datos de ejemplo'}</span>
         </span>
-        <span className="text-white/70">{abierto ? '▾' : '▴'}</span>
+        <span className="text-white/70">{expandido ? '▾' : '▴'}</span>
       </button>
       <div className="h-1 bg-white/10"><div className="h-full bg-acento transition-all" style={{ width: `${(hechos / PASOS.length) * 100}%` }} /></div>
-      {abierto && (
+      {expandido && (
         <div className="flex max-h-[60vh] flex-col gap-1 overflow-y-auto bg-white p-2 text-tinta">
-          {PASOS.map((p, i) => {
+          {/* Compacto: solo el paso que sigue; la lista completa a pedido, para no tapar la pantalla */}
+          {PASOS.map((p, i) => ({ p, i })).filter(({ p }) => todos || p.id === siguiente?.id).map(({ p, i }) => {
             const actual = p.id === siguiente?.id;
             return (
               <div key={p.id} className={clsx('flex gap-3 rounded-lg p-2', actual && 'bg-acento-suave/60')}>
@@ -99,7 +119,8 @@ export function AvisoDemo() {
           })}
           {!siguiente && <p className="rounded-lg bg-desocupada/10 p-2 text-sm text-desocupada">¡Listo! Recorriste el día completo del hotel: de la reserva al cierre de caja.</p>}
           <div className="flex items-center justify-between gap-2 border-t border-borde px-2 pt-2 text-[11px] text-tinta-suave">
-            <span>Los cambios quedan solo en este navegador.</span>
+            <button onClick={() => setTodos(!todos)} className="font-semibold text-tinta hover:underline">{todos ? 'Ver solo el paso actual' : `Ver los ${PASOS.length} pasos`}</button>
+            <span className="hidden sm:inline">Cambios solo en este navegador</span>
             <button onClick={reiniciar} className="font-semibold text-acento hover:underline">Reiniciar demo</button>
           </div>
         </div>
