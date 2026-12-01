@@ -296,7 +296,7 @@ export interface SesionCaja {
 }
 
 export interface EstadoCaja {
-  cajas: Array<{ id: number; nombre: string }>;
+  cajas: Array<{ id: number; nombre: string; fondoFijo: string }>;
   sesion: SesionCaja | null;
   ultimoCierre: null | { id: number; cierre: string; esperado: string; declarado: string; diferencia: string; usuario: string };
 }

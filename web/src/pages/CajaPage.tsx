@@ -22,7 +22,6 @@ export function CajaPage() {
   const { data: sesion } = useSesion();
   const caja = useQuery({ queryKey: ['caja'], queryFn: () => api<EstadoCaja>('/caja'), refetchInterval: 30_000 });
   const comprobantes = useQuery({ queryKey: ['comprobantes', 'hoy'], queryFn: () => api<FilaComprobante[]>('/comprobantes') });
-  const [monto, setMonto] = useState('100');
   const [cajaId, setCajaId] = useState('');
   const [mov, setMov] = useState({ concepto: 'GASTO', monto: '', descripcion: '', documento: '' });
   const [cierre, setCierre] = useState<SesionCaja | null>(null);
@@ -31,9 +30,10 @@ export function CajaPage() {
   const [verLiq, setVerLiq] = useState(false);
   const refrescar = () => { qc.invalidateQueries({ queryKey: ['caja'] }); qc.invalidateQueries({ queryKey: ['comprobantes'] }); };
 
-  const abrir = useMutation({ mutationFn: () => api('/caja/abrir', json({ monto: Number(monto), ...(cajaId && { cajaId: Number(cajaId) }) })), onSuccess: () => { setCierre(null); refrescar(); } });
+  const abrir = useMutation({ mutationFn: () => api('/caja/abrir', json({ ...(cajaId && { cajaId: Number(cajaId) }) })), onSuccess: () => { setCierre(null); refrescar(); } });
   const movimiento = useMutation({ mutationFn: () => api('/caja/movimientos', json({ ...mov, monto: Number(mov.monto) })), onSuccess: () => { setMov({ concepto: 'GASTO', monto: '', descripcion: '', documento: '' }); refrescar(); } });
   const s = caja.data?.sesion;
+  const cajaElegida = caja.data?.cajas.find((c) => String(c.id) === cajaId) ?? caja.data?.cajas[0];
   const verAnteriores = puede(sesion, 'reporte.ver') || puede(sesion, 'caja.cerrar') || puede(sesion, 'caja.supervisar');
   const verDiaria = puede(sesion, 'reporte.ver') || puede(sesion, 'caja.supervisar');
 
@@ -74,7 +74,7 @@ export function CajaPage() {
       {!s ? (
         <Card className="flex max-w-md flex-col gap-4 p-5">
           <h2 className="text-lg font-semibold">La caja está cerrada</h2>
-          <p className="text-sm text-tinta-suave">Ábrela al empezar el turno con el efectivo que hay en el cajón (sencillo para dar vuelto). Sin caja abierta no se pueden cobrar check-outs ni adelantos.</p>
+          <p className="text-sm text-tinta-suave">Ábrela al empezar el turno. El cajón empieza con el fondo fijo de la caja (sencillo para dar vuelto); sin caja abierta no se pueden cobrar check-ins, check-outs ni adelantos.</p>
           {puede(sesion, 'caja.abrir') ? (
             <>
               {(caja.data?.cajas.length ?? 0) > 1 && (
@@ -84,9 +84,17 @@ export function CajaPage() {
                   </Selector>
                 </Campo>
               )}
-              <Campo etiqueta="Efectivo inicial (S/)"><Entrada type="number" min={0} step="0.10" value={monto} onChange={(e) => setMonto(e.target.value)} /></Campo>
+              {cajaElegida && (
+                <div className="flex items-center justify-between rounded-lg bg-fondo px-4 py-3">
+                  <div>
+                    <div className="text-xs text-tinta-suave">Fondo fijo de apertura</div>
+                    <div className="text-xl font-bold tabular-nums">{soles(cajaElegida.fondoFijo)}</div>
+                  </div>
+                  <span className="max-w-44 text-right text-xs text-tinta-suave">Lo define administración en Configuración → Cajas</span>
+                </div>
+              )}
               {abrir.error && <Aviso>{abrir.error.message}</Aviso>}
-              <Button variante="primario" disabled={monto === '' || abrir.isPending} onClick={() => abrir.mutate()}>Abrir caja con {soles(Number(monto || 0))}</Button>
+              <Button variante="primario" disabled={!cajaElegida || abrir.isPending} onClick={() => abrir.mutate()}>{abrir.isPending ? 'Abriendo…' : `Abrir caja con ${soles(cajaElegida?.fondoFijo ?? 0)}`}</Button>
             </>
           ) : (
             <Aviso tipo="info">Tu rol no abre caja.</Aviso>
