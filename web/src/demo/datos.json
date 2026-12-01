@@ -1,5 +1,5 @@
 {
- "capturado": "2026-12-01T04:48:04.984Z",
+ "capturado": "2026-12-01T04:58:57.960Z",
  "hoy": "2026-11-30",
  "me": {
   "admin": {
@@ -41,8 +41,8 @@
    "inactividadMin": 30,
    "debeCambiarClave": false,
    "sid": "1",
-   "iat": 1796100481,
-   "exp": 1796101381
+   "iat": 1796101133,
+   "exp": 1796102033
   },
   "recepcion1": {
    "sub": 2,
@@ -70,8 +70,8 @@
    "inactividadMin": 30,
    "debeCambiarClave": false,
    "sid": "2",
-   "iat": 1796100481,
-   "exp": 1796101381
+   "iat": 1796101134,
+   "exp": 1796102034
   },
   "gerencia": {
    "sub": 6,
@@ -91,8 +91,8 @@
    "inactividadMin": 30,
    "debeCambiarClave": false,
    "sid": "3",
-   "iat": 1796100481,
-   "exp": 1796101381
+   "iat": 1796101134,
+   "exp": 1796102034
   }
  },
  "rutas": {
@@ -147,7 +147,7 @@
     "rol": "ADMINISTRADOR",
     "estado": "ACTIVO",
     "debeCambiarClave": false,
-    "ultimoAcceso": "2026-12-01T04:48:01.000Z",
+    "ultimoAcceso": "2026-12-01T04:58:54.000Z",
     "sucursales": [
      {
       "id": 1,
@@ -173,7 +173,7 @@
     "rol": "RECEPCIONISTA",
     "estado": "ACTIVO",
     "debeCambiarClave": false,
-    "ultimoAcceso": "2026-12-01T04:48:02.000Z",
+    "ultimoAcceso": "2026-12-01T04:58:54.000Z",
     "sucursales": [
      {
       "id": 1,
@@ -262,7 +262,7 @@
     "rol": "GERENCIA",
     "estado": "ACTIVO",
     "debeCambiarClave": false,
-    "ultimoAcceso": "2026-12-01T04:48:02.000Z",
+    "ultimoAcceso": "2026-12-01T04:58:54.000Z",
     "sucursales": [
      {
       "id": 1,
@@ -507,7 +507,7 @@
    }
   ],
   "/hospedaje/tablero": {
-   "generadoEn": "2026-12-01T04:48:01.919Z",
+   "generadoEn": "2026-12-01T04:58:54.387Z",
    "resumen": {
     "DESOCUPADA": 4,
     "OCUPADA": 5,
@@ -550,14 +550,14 @@
        "estado": "OCUPADA",
        "estadoDescripcion": "Ocupada",
        "color": "#F44336",
-       "estadoDesde": "2026-12-01T04:47:36.000Z",
+       "estadoDesde": "2026-12-01T04:58:24.000Z",
        "limpieza": null,
        "siguientes": [],
        "estancia": {
         "id": 1,
         "huesped": "Carlos Mendoza Ríos",
-        "checkin": "2026-12-01T03:17:36.000Z",
-        "salidaPrevista": "2026-12-01T07:17:36.000Z",
+        "checkin": "2026-12-01T03:28:24.000Z",
+        "salidaPrevista": "2026-12-01T07:28:24.000Z",
         "alerta": null
        },
        "reserva": null
@@ -571,7 +571,7 @@
        "estado": "LIMPIEZA",
        "estadoDescripcion": "Limpieza",
        "color": "#FFC107",
-       "estadoDesde": "2026-12-01T04:07:36.000Z",
+       "estadoDesde": "2026-12-01T04:18:24.000Z",
        "limpieza": {
         "minutos": 40,
         "demorada": true,
@@ -593,14 +593,14 @@
        "estado": "OCUPADA",
        "estadoDescripcion": "Ocupada",
        "color": "#F44336",
-       "estadoDesde": "2026-12-01T04:47:36.000Z",
+       "estadoDesde": "2026-12-01T04:58:24.000Z",
        "limpieza": null,
        "siguientes": [],
        "estancia": {
         "id": 2,
         "huesped": "Valentina Soto",
-        "checkin": "2026-12-01T01:11:36.000Z",
-        "salidaPrevista": "2026-12-01T05:11:36.000Z",
+        "checkin": "2026-12-01T01:22:24.000Z",
+        "salidaPrevista": "2026-12-01T05:22:24.000Z",
         "alerta": "POR_VENCER"
        },
        "reserva": null
@@ -640,7 +640,7 @@
        "estado": "LIMPIEZA",
        "estadoDescripcion": "Limpieza",
        "color": "#FFC107",
-       "estadoDesde": "2026-12-01T04:37:36.000Z",
+       "estadoDesde": "2026-12-01T04:48:24.000Z",
        "limpieza": {
         "minutos": 10,
         "demorada": false,
@@ -662,7 +662,7 @@
        "estado": "RESERVADA",
        "estadoDescripcion": "Reservada",
        "color": "#2196F3",
-       "estadoDesde": "2026-12-01T04:47:36.000Z",
+       "estadoDesde": "2026-12-01T04:58:24.000Z",
        "limpieza": null,
        "siguientes": [
         "CONFIRMADA",
@@ -677,8 +677,8 @@
         "clienteId": 6,
         "documento": "DNI 42315678",
         "telefono": null,
-        "llegada": "2026-12-01T03:17:36.000Z",
-        "salida": "2026-12-01T07:17:36.000Z",
+        "llegada": "2026-12-01T03:28:24.000Z",
+        "salida": "2026-12-01T07:28:24.000Z",
         "personas": 2,
         "canal": "Teléfono",
         "codigoExterno": null,
@@ -695,14 +695,14 @@
        "estado": "OCUPADA",
        "estadoDescripcion": "Ocupada",
        "color": "#F44336",
-       "estadoDesde": "2026-12-01T04:47:36.000Z",
+       "estadoDesde": "2026-12-01T04:58:24.000Z",
        "limpieza": null,
        "siguientes": [],
        "estancia": {
         "id": 3,
         "huesped": "Lucía Gutiérrez Paz",
-        "checkin": "2026-12-01T01:05:36.000Z",
-        "salidaPrevista": "2026-12-01T04:05:36.000Z",
+        "checkin": "2026-12-01T01:16:24.000Z",
+        "salidaPrevista": "2026-12-01T04:16:24.000Z",
         "alerta": "VENCIDA"
        },
        "reserva": null
@@ -735,14 +735,14 @@
        "estado": "OCUPADA",
        "estadoDescripcion": "Ocupada",
        "color": "#F44336",
-       "estadoDesde": "2026-12-01T04:47:36.000Z",
+       "estadoDesde": "2026-12-01T04:58:24.000Z",
        "limpieza": null,
        "siguientes": [],
        "estancia": {
         "id": 4,
         "huesped": "Diego Arce",
-        "checkin": "2026-12-01T03:47:36.000Z",
-        "salidaPrevista": "2026-12-01T09:47:36.000Z",
+        "checkin": "2026-12-01T03:58:24.000Z",
+        "salidaPrevista": "2026-12-01T09:58:24.000Z",
         "alerta": null
        },
        "reserva": null
@@ -756,7 +756,7 @@
        "estado": "CONFIRMADA",
        "estadoDescripcion": "Confirmada",
        "color": "#3F51B5",
-       "estadoDesde": "2026-12-01T04:47:36.000Z",
+       "estadoDesde": "2026-12-01T04:58:24.000Z",
        "limpieza": null,
        "siguientes": [
         "DESOCUPADA"
@@ -773,13 +773,13 @@
        "estado": "OCUPADA",
        "estadoDescripcion": "Ocupada",
        "color": "#F44336",
-       "estadoDesde": "2026-12-01T04:47:36.000Z",
+       "estadoDesde": "2026-12-01T04:58:24.000Z",
        "limpieza": null,
        "siguientes": [],
        "estancia": {
         "id": 5,
         "huesped": "Rosa Flores Vega",
-        "checkin": "2026-12-01T02:47:36.000Z",
+        "checkin": "2026-12-01T02:58:24.000Z",
         "salidaPrevista": "2026-12-01T14:00:00.000Z",
         "alerta": null
        },
@@ -813,7 +813,7 @@
        "estado": "MANTENIMIENTO",
        "estadoDescripcion": "Mantenimiento",
        "color": "#795548",
-       "estadoDesde": "2026-11-30T23:47:36.000Z",
+       "estadoDesde": "2026-11-30T23:58:24.000Z",
        "limpieza": null,
        "siguientes": [
         "DESOCUPADA"
@@ -961,7 +961,7 @@
       "ubicada": true,
       "estancia": {
        "huesped": "Carlos Mendoza Ríos",
-       "salidaPrevista": "2026-12-01T07:17:36.000Z",
+       "salidaPrevista": "2026-12-01T07:28:24.000Z",
        "alerta": null
       }
      },
@@ -1017,7 +1017,7 @@
       "ubicada": true,
       "estancia": {
        "huesped": "Valentina Soto",
-       "salidaPrevista": "2026-12-01T05:11:36.000Z",
+       "salidaPrevista": "2026-12-01T05:22:24.000Z",
        "alerta": "POR_VENCER"
       }
      },
@@ -1190,7 +1190,7 @@
       "ubicada": true,
       "estancia": {
        "huesped": "Lucía Gutiérrez Paz",
-       "salidaPrevista": "2026-12-01T04:05:36.000Z",
+       "salidaPrevista": "2026-12-01T04:16:24.000Z",
        "alerta": "VENCIDA"
       }
      },
@@ -1246,7 +1246,7 @@
       "ubicada": true,
       "estancia": {
        "huesped": "Diego Arce",
-       "salidaPrevista": "2026-12-01T09:47:36.000Z",
+       "salidaPrevista": "2026-12-01T09:58:24.000Z",
        "alerta": null
       }
      },
@@ -2695,7 +2695,7 @@
    "sesion": null,
    "ultimoCierre": {
     "id": 121,
-    "cierre": "2026-12-01T04:02:36.000Z",
+    "cierre": "2026-12-01T04:13:24.000Z",
     "esperado": "436.00",
     "declarado": "436.00",
     "diferencia": "0.00",
@@ -3023,8 +3023,8 @@
     "id": 1,
     "codigo": "R-000001",
     "estado": "PENDIENTE",
-    "entrada": "2026-12-01T03:17:36.000Z",
-    "salida": "2026-12-01T07:17:36.000Z",
+    "entrada": "2026-12-01T03:28:24.000Z",
+    "salida": "2026-12-01T07:28:24.000Z",
     "adultos": 2,
     "ninos": 0,
     "total": "48.00",
@@ -3039,7 +3039,7 @@
     "motivoCancelacion": null,
     "canceladaPor": null,
     "canceladaEn": null,
-    "creada": "2026-12-01T04:47:37.000Z",
+    "creada": "2026-12-01T04:58:24.000Z",
     "canal": {
      "id": 3,
      "nombre": "Teléfono",
@@ -3068,8 +3068,8 @@
     "id": 2,
     "codigo": "R-000002",
     "estado": "CONFIRMADA",
-    "entrada": "2026-12-01T06:47:36.000Z",
-    "salida": "2026-12-01T10:47:36.000Z",
+    "entrada": "2026-12-01T06:58:24.000Z",
+    "salida": "2026-12-01T10:58:24.000Z",
     "adultos": 2,
     "ninos": 0,
     "total": "48.00",
@@ -3084,7 +3084,7 @@
     "motivoCancelacion": null,
     "canceladaPor": null,
     "canceladaEn": null,
-    "creada": "2026-12-01T04:47:37.000Z",
+    "creada": "2026-12-01T04:58:24.000Z",
     "canal": {
      "id": 3,
      "nombre": "Teléfono",
@@ -3129,7 +3129,7 @@
     "motivoCancelacion": null,
     "canceladaPor": null,
     "canceladaEn": null,
-    "creada": "2026-12-01T04:47:37.000Z",
+    "creada": "2026-12-01T04:58:24.000Z",
     "canal": {
      "id": 1,
      "nombre": "Recepción",
@@ -3174,7 +3174,7 @@
     "motivoCancelacion": null,
     "canceladaPor": null,
     "canceladaEn": null,
-    "creada": "2026-12-01T04:47:37.000Z",
+    "creada": "2026-12-01T04:58:24.000Z",
     "canal": {
      "id": 2,
      "nombre": "Booking",
@@ -3219,7 +3219,7 @@
     "motivoCancelacion": null,
     "canceladaPor": null,
     "canceladaEn": null,
-    "creada": "2026-12-01T04:47:37.000Z",
+    "creada": "2026-12-01T04:58:24.000Z",
     "canal": {
      "id": 3,
      "nombre": "Teléfono",
@@ -3535,9 +3535,16 @@
    "pais": "PE"
   },
   {
-   "id": 14,
-   "documento": "DNI 69107862",
-   "nombre": "Raúl Gutiérrez Huamán",
+   "id": 16,
+   "documento": "DNI 69514880",
+   "nombre": "Fiorella Herrera Quispe",
+   "telefono": null,
+   "pais": "PE"
+  },
+  {
+   "id": 24,
+   "documento": "DNI 68407131",
+   "nombre": "Raúl Salazar Herrera",
    "telefono": null,
    "pais": "PE"
   },
@@ -3587,13 +3594,6 @@
    "id": 17,
    "documento": "DNI 66534682",
    "nombre": "Jorge Huamán Vargas",
-   "telefono": null,
-   "pais": "PE"
-  },
-  {
-   "id": 16,
-   "documento": "DNI 69514880",
-   "nombre": "Fiorella Herrera Quispe",
    "telefono": null,
    "pais": "PE"
   },
@@ -3787,6 +3787,13 @@
    "pais": "PE"
   },
   {
+   "id": 14,
+   "documento": "DNI 69107862",
+   "nombre": "Raúl Gutiérrez Huamán",
+   "telefono": null,
+   "pais": "PE"
+  },
+  {
    "id": 2,
    "documento": "PAS CL8834521",
    "nombre": "Valentina Soto",
@@ -3806,13 +3813,6 @@
    "nombre": "Rosa Flores Vega",
    "telefono": null,
    "pais": "PE"
-  },
-  {
-   "id": 24,
-   "documento": "DNI 68407131",
-   "nombre": "Raúl Salazar Herrera",
-   "telefono": null,
-   "pais": "PE"
   }
  ],
  "estancias": [
@@ -3825,8 +3825,8 @@
     "tipo": "Matrimonial",
     "capacidad": 3
    },
-   "checkin": "2026-12-01T03:17:36.000Z",
-   "salidaPrevista": "2026-12-01T07:17:36.000Z",
+   "checkin": "2026-12-01T03:28:24.000Z",
+   "salidaPrevista": "2026-12-01T07:28:24.000Z",
    "checkout": null,
    "turno": "Turno 4 horas",
    "horasTurno": 4,
@@ -3893,8 +3893,8 @@
     "tipo": "Matrimonial",
     "capacidad": 3
    },
-   "checkin": "2026-12-01T01:11:36.000Z",
-   "salidaPrevista": "2026-12-01T05:11:36.000Z",
+   "checkin": "2026-12-01T01:22:24.000Z",
+   "salidaPrevista": "2026-12-01T05:22:24.000Z",
    "checkout": null,
    "turno": "Turno 4 horas",
    "horasTurno": 4,
@@ -3961,8 +3961,8 @@
     "tipo": "Matrimonial",
     "capacidad": 3
    },
-   "checkin": "2026-12-01T01:05:36.000Z",
-   "salidaPrevista": "2026-12-01T04:05:36.000Z",
+   "checkin": "2026-12-01T01:16:24.000Z",
+   "salidaPrevista": "2026-12-01T04:16:24.000Z",
    "checkout": null,
    "turno": "Turno 3 horas",
    "horasTurno": 3,
@@ -4038,8 +4038,8 @@
     "tipo": "Matrimonial",
     "capacidad": 3
    },
-   "checkin": "2026-12-01T03:47:36.000Z",
-   "salidaPrevista": "2026-12-01T09:47:36.000Z",
+   "checkin": "2026-12-01T03:58:24.000Z",
+   "salidaPrevista": "2026-12-01T09:58:24.000Z",
    "checkout": null,
    "turno": "Turno 6 horas",
    "horasTurno": 6,
@@ -4106,7 +4106,7 @@
     "tipo": "Matrimonial",
     "capacidad": 3
    },
-   "checkin": "2026-12-01T02:47:36.000Z",
+   "checkin": "2026-12-01T02:58:24.000Z",
    "salidaPrevista": "2026-12-01T14:00:00.000Z",
    "checkout": null,
    "turno": "Turno 24 horas",
@@ -4176,7 +4176,7 @@
      "desde": "2026-11-17",
      "hasta": "2026-11-23"
     },
-    "corte": "23:48"
+    "corte": "23:58"
    },
    "sucursal": "todas",
    "sucursales": [
@@ -4189,30 +4189,30 @@
      "nombre": "Hostal Alto Tacna"
     }
    ],
-   "generado": "2026-12-01T04:48:02.437Z",
+   "generado": "2026-12-01T04:58:54.969Z",
    "indicadores": {
     "ventas": "9893.00",
     "hospedaje": "9893.00",
     "comprobantes": 163,
     "ticketPromedio": "60.69",
     "estadias": 161,
-    "ocupacion": 29.4,
+    "ocupacion": 29.3,
     "tarifaMedia": "61.45",
-    "revpar": "54.42",
-    "rotacion": 0.89,
+    "revpar": "54.36",
+    "rotacion": 0.88,
     "estadiaPromedioHoras": 7.7,
     "habitaciones": 26
    },
    "variacion": {
-    "ventas": 2.9,
-    "hospedaje": 2.9,
-    "comprobantes": 5.8,
-    "ticketPromedio": -2.8,
-    "estadias": 6.6,
-    "ocupacion": 14,
-    "tarifaMedia": -3.5,
-    "revpar": 2.9,
-    "rotacion": 7.2,
+    "ventas": 2.4,
+    "hospedaje": 2.4,
+    "comprobantes": 5.2,
+    "ticketPromedio": -2.7,
+    "estadias": 5.2,
+    "ocupacion": 13.6,
+    "tarifaMedia": -2.7,
+    "revpar": 2.4,
+    "rotacion": 4.8,
     "estadiaPromedioHoras": 2.7
    },
    "serieDiaria": [
@@ -4473,7 +4473,7 @@
      "estadias": 125,
      "ocupacion": 26.9,
      "tarifaMedia": "58.24",
-     "revpar": "74.37"
+     "revpar": "74.29"
     },
     {
      "id": 2,
@@ -4483,7 +4483,7 @@
      "estadias": 36,
      "ocupacion": 32.2,
      "tarifaMedia": "72.58",
-     "revpar": "31.14"
+     "revpar": "31.11"
     }
    ],
    "cajas": {
@@ -4501,7 +4501,7 @@
      "desde": "2026-10-02",
      "hasta": "2026-10-31"
     },
-    "corte": "23:48"
+    "corte": "23:58"
    },
    "sucursal": "todas",
    "sucursales": [
@@ -4514,7 +4514,7 @@
      "nombre": "Hostal Alto Tacna"
     }
    ],
-   "generado": "2026-12-01T04:48:02.501Z",
+   "generado": "2026-12-01T04:58:55.040Z",
    "indicadores": {
     "ventas": "41990.00",
     "hospedaje": "41990.00",
@@ -4523,7 +4523,7 @@
     "estadias": 663,
     "ocupacion": 29,
     "tarifaMedia": "63.33",
-    "revpar": "53.85",
+    "revpar": "53.83",
     "rotacion": 0.85,
     "estadiaPromedioHoras": 8,
     "habitaciones": 26
@@ -4534,7 +4534,7 @@
     "comprobantes": 15.8,
     "ticketPromedio": 1,
     "estadias": 14.3,
-    "ocupacion": 13.7,
+    "ocupacion": 13.3,
     "tarifaMedia": 2.3,
     "revpar": 16.9,
     "rotacion": 14.9,
@@ -4913,7 +4913,7 @@
      "estadias": 496,
      "ocupacion": 25.7,
      "tarifaMedia": "60.66",
-     "revpar": "71.66"
+     "revpar": "71.64"
     },
     {
      "id": 2,
@@ -4923,7 +4923,7 @@
      "estadias": 167,
      "ocupacion": 32.8,
      "tarifaMedia": "71.27",
-     "revpar": "33.07"
+     "revpar": "33.06"
     }
    ],
    "cajas": {
@@ -4941,7 +4941,7 @@
      "desde": "2026-11-29",
      "hasta": "2026-11-29"
     },
-    "corte": "23:48"
+    "corte": "23:58"
    },
    "sucursal": "todas",
    "sucursales": [
@@ -4954,31 +4954,31 @@
      "nombre": "Hostal Alto Tacna"
     }
    ],
-   "generado": "2026-12-01T04:48:02.631Z",
+   "generado": "2026-12-01T04:58:55.149Z",
    "indicadores": {
     "ventas": "1379.00",
     "hospedaje": "1379.00",
     "comprobantes": 23,
     "ticketPromedio": "59.96",
     "estadias": 18,
-    "ocupacion": 23.6,
+    "ocupacion": 23.5,
     "tarifaMedia": "76.61",
-    "revpar": "53.48",
-    "rotacion": 0.7,
+    "revpar": "53.08",
+    "rotacion": 0.69,
     "estadiaPromedioHoras": 3.7,
     "habitaciones": 26
    },
    "variacion": {
-    "ventas": 0.5,
-    "hospedaje": 0.5,
-    "comprobantes": -4.2,
-    "ticketPromedio": 4.9,
-    "estadias": -21.7,
-    "ocupacion": -32.8,
-    "tarifaMedia": 28.4,
-    "revpar": 0.5,
-    "rotacion": -21.3,
-    "estadiaPromedioHoras": -61.1
+    "ventas": -7.6,
+    "hospedaje": -7.6,
+    "comprobantes": -8,
+    "ticketPromedio": 0.5,
+    "estadias": -25,
+    "ocupacion": -33.2,
+    "tarifaMedia": 23.2,
+    "revpar": -7.6,
+    "rotacion": -25,
+    "estadiaPromedioHoras": -60.6
    },
    "serieDiaria": [
     {
@@ -5180,9 +5180,9 @@
      "habitaciones": 14,
      "ventas": "960.00",
      "estadias": 17,
-     "ocupacion": 24.8,
+     "ocupacion": 24.7,
      "tarifaMedia": "56.47",
-     "revpar": "69.15"
+     "revpar": "68.62"
     },
     {
      "id": 2,
@@ -5190,9 +5190,9 @@
      "habitaciones": 12,
      "ventas": "419.00",
      "estadias": 1,
-     "ocupacion": 22.2,
+     "ocupacion": 22,
      "tarifaMedia": "419.00",
-     "revpar": "35.21"
+     "revpar": "34.94"
     }
    ],
    "cajas": {
@@ -5210,7 +5210,7 @@
      "desde": "2026-10-02",
      "hasta": "2026-10-31"
     },
-    "corte": "23:48"
+    "corte": "23:58"
    },
    "sucursal": "todas",
    "sucursales": [
@@ -5223,7 +5223,7 @@
      "nombre": "Hostal Alto Tacna"
     }
    ],
-   "generado": "2026-12-01T04:48:02.660Z",
+   "generado": "2026-12-01T04:58:55.183Z",
    "indicadores": {
     "ventas": "41990.00",
     "hospedaje": "41990.00",
@@ -5232,7 +5232,7 @@
     "estadias": 663,
     "ocupacion": 29,
     "tarifaMedia": "63.33",
-    "revpar": "53.85",
+    "revpar": "53.83",
     "rotacion": 0.85,
     "estadiaPromedioHoras": 8,
     "habitaciones": 26
@@ -5243,7 +5243,7 @@
     "comprobantes": 15.8,
     "ticketPromedio": 1,
     "estadias": 14.3,
-    "ocupacion": 13.7,
+    "ocupacion": 13.3,
     "tarifaMedia": 2.3,
     "revpar": 16.9,
     "rotacion": 14.9,
@@ -5622,7 +5622,7 @@
      "estadias": 496,
      "ocupacion": 25.7,
      "tarifaMedia": "60.66",
-     "revpar": "71.66"
+     "revpar": "71.64"
     },
     {
      "id": 2,
@@ -5632,7 +5632,7 @@
      "estadias": 167,
      "ocupacion": 32.8,
      "tarifaMedia": "71.27",
-     "revpar": "33.07"
+     "revpar": "33.06"
     }
    ],
    "cajas": {
@@ -5663,7 +5663,7 @@
      "nombre": "Hostal Alto Tacna"
     }
    ],
-   "generado": "2026-12-01T04:48:02.756Z",
+   "generado": "2026-12-01T04:58:55.278Z",
    "indicadores": {
     "ventas": "36576.00",
     "hospedaje": "36576.00",
@@ -6095,7 +6095,7 @@
      "desde": "2026-11-17",
      "hasta": "2026-11-23"
     },
-    "corte": "23:48"
+    "corte": "23:58"
    },
    "sucursal": 1,
    "sucursales": [
@@ -6108,7 +6108,7 @@
      "nombre": "Hostal Alto Tacna"
     }
    ],
-   "generado": "2026-12-01T04:48:02.806Z",
+   "generado": "2026-12-01T04:58:55.363Z",
    "indicadores": {
     "ventas": "7280.00",
     "hospedaje": "7280.00",
@@ -6117,20 +6117,20 @@
     "estadias": 125,
     "ocupacion": 26.9,
     "tarifaMedia": "58.24",
-    "revpar": "74.37",
+    "revpar": "74.29",
     "rotacion": 1.28,
     "estadiaPromedioHoras": 4.9,
     "habitaciones": 14
    },
    "variacion": {
-    "ventas": 3.5,
-    "hospedaje": 3.5,
-    "comprobantes": 7.8,
-    "ticketPromedio": -3.9,
-    "estadias": 7.8,
+    "ventas": 2.8,
+    "hospedaje": 2.8,
+    "comprobantes": 6.8,
+    "ticketPromedio": -3.7,
+    "estadias": 6.8,
     "ocupacion": 9.8,
-    "tarifaMedia": -3.9,
-    "revpar": 3.5,
+    "tarifaMedia": -3.7,
+    "revpar": 2.8,
     "rotacion": 7.6,
     "estadiaPromedioHoras": -3.9
    },
@@ -6372,7 +6372,7 @@
      "estadias": 125,
      "ocupacion": 26.9,
      "tarifaMedia": "58.24",
-     "revpar": "74.37"
+     "revpar": "74.29"
     }
    ],
    "cajas": {
@@ -6390,7 +6390,7 @@
      "desde": "2026-10-02",
      "hasta": "2026-10-31"
     },
-    "corte": "23:48"
+    "corte": "23:58"
    },
    "sucursal": 1,
    "sucursales": [
@@ -6403,7 +6403,7 @@
      "nombre": "Hostal Alto Tacna"
     }
    ],
-   "generado": "2026-12-01T04:48:02.840Z",
+   "generado": "2026-12-01T04:58:55.418Z",
    "indicadores": {
     "ventas": "30088.00",
     "hospedaje": "30088.00",
@@ -6412,7 +6412,7 @@
     "estadias": 496,
     "ocupacion": 25.7,
     "tarifaMedia": "60.66",
-    "revpar": "71.66",
+    "revpar": "71.64",
     "rotacion": 1.18,
     "estadiaPromedioHoras": 5.1,
     "habitaciones": 14
@@ -6425,7 +6425,7 @@
     "estadias": 15.9,
     "ocupacion": 21.8,
     "tarifaMedia": 2.3,
-    "revpar": 18.5,
+    "revpar": 18.6,
     "rotacion": 15.7,
     "estadiaPromedioHoras": 0
    },
@@ -6782,7 +6782,7 @@
      "estadias": 496,
      "ocupacion": 25.7,
      "tarifaMedia": "60.66",
-     "revpar": "71.66"
+     "revpar": "71.64"
     }
    ],
    "cajas": {
@@ -6800,7 +6800,7 @@
      "desde": "2026-11-29",
      "hasta": "2026-11-29"
     },
-    "corte": "23:48"
+    "corte": "23:58"
    },
    "sucursal": 1,
    "sucursales": [
@@ -6813,31 +6813,31 @@
      "nombre": "Hostal Alto Tacna"
     }
    ],
-   "generado": "2026-12-01T04:48:02.897Z",
+   "generado": "2026-12-01T04:58:55.503Z",
    "indicadores": {
     "ventas": "960.00",
     "hospedaje": "960.00",
     "comprobantes": 17,
     "ticketPromedio": "56.47",
     "estadias": 17,
-    "ocupacion": 24.8,
+    "ocupacion": 24.7,
     "tarifaMedia": "56.47",
-    "revpar": "69.15",
+    "revpar": "68.62",
     "rotacion": 1.22,
     "estadiaPromedioHoras": 3.7,
     "habitaciones": 14
    },
    "variacion": {
-    "ventas": 13.7,
-    "hospedaje": 13.7,
-    "comprobantes": 6.3,
-    "ticketPromedio": 7.1,
-    "estadias": 6.3,
-    "ocupacion": 3.3,
-    "tarifaMedia": 7.1,
-    "revpar": 13.8,
-    "rotacion": 6.1,
-    "estadiaPromedioHoras": -14
+    "ventas": -0.4,
+    "hospedaje": -0.4,
+    "comprobantes": 0,
+    "ticketPromedio": -0.4,
+    "estadias": 0,
+    "ocupacion": 1.6,
+    "tarifaMedia": -0.4,
+    "revpar": -0.4,
+    "rotacion": 0,
+    "estadiaPromedioHoras": -17.8
    },
    "serieDiaria": [
     {
@@ -7020,9 +7020,9 @@
      "habitaciones": 14,
      "ventas": "960.00",
      "estadias": 17,
-     "ocupacion": 24.8,
+     "ocupacion": 24.7,
      "tarifaMedia": "56.47",
-     "revpar": "69.15"
+     "revpar": "68.62"
     }
    ],
    "cajas": {
@@ -7040,7 +7040,7 @@
      "desde": "2026-10-02",
      "hasta": "2026-10-31"
     },
-    "corte": "23:48"
+    "corte": "23:58"
    },
    "sucursal": 1,
    "sucursales": [
@@ -7053,7 +7053,7 @@
      "nombre": "Hostal Alto Tacna"
     }
    ],
-   "generado": "2026-12-01T04:48:02.927Z",
+   "generado": "2026-12-01T04:58:55.535Z",
    "indicadores": {
     "ventas": "30088.00",
     "hospedaje": "30088.00",
@@ -7062,7 +7062,7 @@
     "estadias": 496,
     "ocupacion": 25.7,
     "tarifaMedia": "60.66",
-    "revpar": "71.66",
+    "revpar": "71.64",
     "rotacion": 1.18,
     "estadiaPromedioHoras": 5.1,
     "habitaciones": 14
@@ -7075,7 +7075,7 @@
     "estadias": 15.9,
     "ocupacion": 21.8,
     "tarifaMedia": 2.3,
-    "revpar": 18.5,
+    "revpar": 18.6,
     "rotacion": 15.7,
     "estadiaPromedioHoras": 0
    },
@@ -7432,7 +7432,7 @@
      "estadias": 496,
      "ocupacion": 25.7,
      "tarifaMedia": "60.66",
-     "revpar": "71.66"
+     "revpar": "71.64"
     }
    ],
    "cajas": {
@@ -7463,7 +7463,7 @@
      "nombre": "Hostal Alto Tacna"
     }
    ],
-   "generado": "2026-12-01T04:48:02.981Z",
+   "generado": "2026-12-01T04:58:55.613Z",
    "indicadores": {
     "ventas": "25945.00",
     "hospedaje": "25945.00",
@@ -7865,7 +7865,7 @@
      "desde": "2026-11-17",
      "hasta": "2026-11-23"
     },
-    "corte": "23:48"
+    "corte": "23:58"
    },
    "sucursal": 2,
    "sucursales": [
@@ -7878,7 +7878,7 @@
      "nombre": "Hostal Alto Tacna"
     }
    ],
-   "generado": "2026-12-01T04:48:03.024Z",
+   "generado": "2026-12-01T04:58:55.669Z",
    "indicadores": {
     "ventas": "2613.00",
     "hospedaje": "2613.00",
@@ -7887,7 +7887,7 @@
     "estadias": 36,
     "ocupacion": 32.2,
     "tarifaMedia": "72.58",
-    "revpar": "31.14",
+    "revpar": "31.11",
     "rotacion": 0.43,
     "estadiaPromedioHoras": 17.2,
     "habitaciones": 12
@@ -7897,12 +7897,12 @@
     "hospedaje": 1,
     "comprobantes": 0,
     "ticketPromedio": 1,
-    "estadias": 2.9,
+    "estadias": 0,
     "ocupacion": 17.5,
-    "tarifaMedia": -1.8,
+    "tarifaMedia": 1,
     "revpar": 1,
-    "rotacion": 2.4,
-    "estadiaPromedioHoras": 12.4
+    "rotacion": 0,
+    "estadiaPromedioHoras": 11
    },
    "serieDiaria": [
     {
@@ -8138,7 +8138,7 @@
      "estadias": 36,
      "ocupacion": 32.2,
      "tarifaMedia": "72.58",
-     "revpar": "31.14"
+     "revpar": "31.11"
     }
    ],
    "cajas": {
@@ -8156,7 +8156,7 @@
      "desde": "2026-10-02",
      "hasta": "2026-10-31"
     },
-    "corte": "23:48"
+    "corte": "23:58"
    },
    "sucursal": 2,
    "sucursales": [
@@ -8169,7 +8169,7 @@
      "nombre": "Hostal Alto Tacna"
     }
    ],
-   "generado": "2026-12-01T04:48:03.049Z",
+   "generado": "2026-12-01T04:58:55.699Z",
    "indicadores": {
     "ventas": "11902.00",
     "hospedaje": "11902.00",
@@ -8178,7 +8178,7 @@
     "estadias": 167,
     "ocupacion": 32.8,
     "tarifaMedia": "71.27",
-    "revpar": "33.07",
+    "revpar": "33.06",
     "rotacion": 0.46,
     "estadiaPromedioHoras": 16.6,
     "habitaciones": 12
@@ -8189,7 +8189,7 @@
     "comprobantes": 15.4,
     "ticketPromedio": -2.1,
     "estadias": 9.9,
-    "ocupacion": 6.8,
+    "ocupacion": 6.5,
     "tarifaMedia": 2.9,
     "revpar": 13,
     "rotacion": 9.5,
@@ -8544,7 +8544,7 @@
      "estadias": 167,
      "ocupacion": 32.8,
      "tarifaMedia": "71.27",
-     "revpar": "33.07"
+     "revpar": "33.06"
     }
    ],
    "cajas": {
@@ -8562,7 +8562,7 @@
      "desde": "2026-11-29",
      "hasta": "2026-11-29"
     },
-    "corte": "23:48"
+    "corte": "23:58"
    },
    "sucursal": 2,
    "sucursales": [
@@ -8575,16 +8575,16 @@
      "nombre": "Hostal Alto Tacna"
     }
    ],
-   "generado": "2026-12-01T04:48:03.087Z",
+   "generado": "2026-12-01T04:58:55.748Z",
    "indicadores": {
     "ventas": "419.00",
     "hospedaje": "419.00",
     "comprobantes": 6,
     "ticketPromedio": "69.83",
     "estadias": 1,
-    "ocupacion": 22.2,
+    "ocupacion": 22,
     "tarifaMedia": "419.00",
-    "revpar": "35.21",
+    "revpar": "34.94",
     "rotacion": 0.08,
     "estadiaPromedioHoras": 0,
     "habitaciones": 12
@@ -8595,10 +8595,10 @@
     "comprobantes": -25,
     "ticketPromedio": 5.8,
     "estadias": -85.7,
-    "ocupacion": -53.7,
+    "ocupacion": -54.2,
     "tarifaMedia": 455.5,
     "revpar": -20.6,
-    "rotacion": -86.4,
+    "rotacion": -86.2,
     "estadiaPromedioHoras": -100
    },
    "serieDiaria": [
@@ -8770,9 +8770,9 @@
      "habitaciones": 12,
      "ventas": "419.00",
      "estadias": 1,
-     "ocupacion": 22.2,
+     "ocupacion": 22,
      "tarifaMedia": "419.00",
-     "revpar": "35.21"
+     "revpar": "34.94"
     }
    ],
    "cajas": {
@@ -8790,7 +8790,7 @@
      "desde": "2026-10-02",
      "hasta": "2026-10-31"
     },
-    "corte": "23:48"
+    "corte": "23:58"
    },
    "sucursal": 2,
    "sucursales": [
@@ -8803,7 +8803,7 @@
      "nombre": "Hostal Alto Tacna"
     }
    ],
-   "generado": "2026-12-01T04:48:03.108Z",
+   "generado": "2026-12-01T04:58:55.774Z",
    "indicadores": {
     "ventas": "11902.00",
     "hospedaje": "11902.00",
@@ -8812,7 +8812,7 @@
     "estadias": 167,
     "ocupacion": 32.8,
     "tarifaMedia": "71.27",
-    "revpar": "33.07",
+    "revpar": "33.06",
     "rotacion": 0.46,
     "estadiaPromedioHoras": 16.6,
     "habitaciones": 12
@@ -8823,7 +8823,7 @@
     "comprobantes": 15.4,
     "ticketPromedio": -2.1,
     "estadias": 9.9,
-    "ocupacion": 6.8,
+    "ocupacion": 6.5,
     "tarifaMedia": 2.9,
     "revpar": 13,
     "rotacion": 9.5,
@@ -9178,7 +9178,7 @@
      "estadias": 167,
      "ocupacion": 32.8,
      "tarifaMedia": "71.27",
-     "revpar": "33.07"
+     "revpar": "33.06"
     }
    ],
    "cajas": {
@@ -9209,7 +9209,7 @@
      "nombre": "Hostal Alto Tacna"
     }
    ],
-   "generado": "2026-12-01T04:48:03.138Z",
+   "generado": "2026-12-01T04:58:55.823Z",
    "indicadores": {
     "ventas": "10631.00",
     "hospedaje": "10631.00",
@@ -9606,7 +9606,7 @@
    "tipoNombre": "Boleta de venta electrónica",
    "numero": "B001-00000860",
    "fecha": "2026-11-30",
-   "hora": "22:47",
+   "hora": "22:58",
    "cliente": "Diego Arce",
    "documento": "BO552310",
    "total": "60.00",
@@ -9622,7 +9622,7 @@
    "tipoNombre": "Boleta de venta electrónica",
    "numero": "B001-00000859",
    "fecha": "2026-11-30",
-   "hora": "22:17",
+   "hora": "22:28",
    "cliente": "Carlos Mendoza Ríos",
    "documento": "45678912",
    "total": "48.00",
@@ -9638,7 +9638,7 @@
    "tipoNombre": "Boleta de venta electrónica",
    "numero": "B001-00000858",
    "fecha": "2026-11-30",
-   "hora": "21:47",
+   "hora": "21:58",
    "cliente": "Rosa Flores Vega",
    "documento": "46781234",
    "total": "120.00",
@@ -9654,7 +9654,7 @@
    "tipoNombre": "Boleta de venta electrónica",
    "numero": "B001-00000857",
    "fecha": "2026-11-30",
-   "hora": "20:11",
+   "hora": "20:22",
    "cliente": "Valentina Soto",
    "documento": "CL8834521",
    "total": "48.00",
@@ -9670,7 +9670,7 @@
    "tipoNombre": "Boleta de venta electrónica",
    "numero": "B001-00000856",
    "fecha": "2026-11-30",
-   "hora": "20:05",
+   "hora": "20:16",
    "cliente": "Lucía Gutiérrez Paz",
    "documento": "70123456",
    "total": "42.00",
@@ -19631,7 +19631,7 @@
    "lineas": [
     {
      "item": 1,
-     "descripcion": "Hospedaje hab. 102 (Matrimonial) · 1 × turno de 4 h",
+     "descripcion": "Hospedaje hab. 103 (Matrimonial) · 1 × turno de 4 h",
      "cantidad": 1,
      "precio": "48.00",
      "total": "48.00"
@@ -19815,7 +19815,7 @@
    "lineas": [
     {
      "item": 1,
-     "descripcion": "Hospedaje hab. 103 (Matrimonial) · 1 × turno de 4 h",
+     "descripcion": "Hospedaje hab. 201 (Matrimonial) · 1 × turno de 4 h",
      "cantidad": 1,
      "precio": "48.00",
      "total": "48.00"
@@ -19936,7 +19936,7 @@
    "tipoDescripcion": "Boleta de venta electrónica",
    "numero": "B001-00000856",
    "fecha": "2026-11-30",
-   "hora": "20:05:36",
+   "hora": "20:16:24",
    "emisor": {
     "ruc": "20123456789",
     "razonSocial": "HOTEL DEMO S.A.C.",
@@ -19982,7 +19982,7 @@
    "tipoDescripcion": "Boleta de venta electrónica",
    "numero": "B001-00000857",
    "fecha": "2026-11-30",
-   "hora": "20:11:36",
+   "hora": "20:22:24",
    "emisor": {
     "ruc": "20123456789",
     "razonSocial": "HOTEL DEMO S.A.C.",
@@ -20028,7 +20028,7 @@
    "tipoDescripcion": "Boleta de venta electrónica",
    "numero": "B001-00000858",
    "fecha": "2026-11-30",
-   "hora": "21:47:36",
+   "hora": "21:58:24",
    "emisor": {
     "ruc": "20123456789",
     "razonSocial": "HOTEL DEMO S.A.C.",
@@ -20074,7 +20074,7 @@
    "tipoDescripcion": "Boleta de venta electrónica",
    "numero": "B001-00000859",
    "fecha": "2026-11-30",
-   "hora": "22:17:36",
+   "hora": "22:28:24",
    "emisor": {
     "ruc": "20123456789",
     "razonSocial": "HOTEL DEMO S.A.C.",
@@ -20120,7 +20120,7 @@
    "tipoDescripcion": "Boleta de venta electrónica",
    "numero": "B001-00000860",
    "fecha": "2026-11-30",
-   "hora": "22:47:36",
+   "hora": "22:58:24",
    "emisor": {
     "ruc": "20123456789",
     "razonSocial": "HOTEL DEMO S.A.C.",
@@ -20166,7 +20166,7 @@
    "codigo": "indicadores",
    "titulo": "Indicadores de ocupación",
    "sucursal": "Hotel Centro",
-   "generado": "2026-12-01T04:48:03.651Z",
+   "generado": "2026-12-01T04:58:56.458Z",
    "filtros": [
     {
      "etiqueta": "Desde",
@@ -20306,7 +20306,7 @@
    "codigo": "indicadores",
    "titulo": "Indicadores de ocupación",
    "sucursal": "Hotel Centro",
-   "generado": "2026-12-01T04:48:03.670Z",
+   "generado": "2026-12-01T04:58:56.480Z",
    "filtros": [
     {
      "etiqueta": "Desde",
@@ -20446,7 +20446,7 @@
    "codigo": "indicadores",
    "titulo": "Indicadores de ocupación",
    "sucursal": "Hotel Centro",
-   "generado": "2026-12-01T04:48:03.689Z",
+   "generado": "2026-12-01T04:58:56.499Z",
    "filtros": [
     {
      "etiqueta": "Desde",
@@ -20682,7 +20682,7 @@
    "codigo": "indicadores",
    "titulo": "Indicadores de ocupación",
    "sucursal": "Hotel Centro",
-   "generado": "2026-12-01T04:48:03.754Z",
+   "generado": "2026-12-01T04:58:56.564Z",
    "filtros": [
     {
      "etiqueta": "Desde",
@@ -21286,7 +21286,7 @@
    "codigo": "indicadores",
    "titulo": "Indicadores de ocupación",
    "sucursal": "Hotel Centro",
-   "generado": "2026-12-01T04:48:03.784Z",
+   "generado": "2026-12-01T04:58:56.595Z",
    "filtros": [
     {
      "etiqueta": "Desde",
@@ -21906,7 +21906,7 @@
    "codigo": "ventas",
    "titulo": "Ventas (resumido)",
    "sucursal": "Hotel Centro",
-   "generado": "2026-12-01T04:48:03.804Z",
+   "generado": "2026-12-01T04:58:56.622Z",
    "filtros": [
     {
      "etiqueta": "Desde",
@@ -22253,7 +22253,7 @@
    "codigo": "ventas",
    "titulo": "Ventas (resumido)",
    "sucursal": "Hotel Centro",
-   "generado": "2026-12-01T04:48:03.813Z",
+   "generado": "2026-12-01T04:58:56.636Z",
    "filtros": [
     {
      "etiqueta": "Desde",
@@ -22604,7 +22604,7 @@
    "codigo": "ventas",
    "titulo": "Ventas (resumido)",
    "sucursal": "Hotel Centro",
-   "generado": "2026-12-01T04:48:03.821Z",
+   "generado": "2026-12-01T04:58:56.647Z",
    "filtros": [
     {
      "etiqueta": "Desde",
@@ -24387,7 +24387,7 @@
    "codigo": "ventas",
    "titulo": "Ventas (resumido)",
    "sucursal": "Hotel Centro",
-   "generado": "2026-12-01T04:48:03.889Z",
+   "generado": "2026-12-01T04:58:56.729Z",
    "filtros": [
     {
      "etiqueta": "Desde",
@@ -31085,7 +31085,7 @@
    "codigo": "ventas",
    "titulo": "Ventas (resumido)",
    "sucursal": "Hotel Centro",
-   "generado": "2026-12-01T04:48:03.939Z",
+   "generado": "2026-12-01T04:58:56.790Z",
    "filtros": [
     {
      "etiqueta": "Desde",
@@ -37020,7 +37020,7 @@
    "codigo": "ventas-detalle",
    "titulo": "Ventas (detallado)",
    "sucursal": "Hotel Centro",
-   "generado": "2026-12-01T04:48:03.978Z",
+   "generado": "2026-12-01T04:58:56.835Z",
    "filtros": [
     {
      "etiqueta": "Desde",
@@ -37159,7 +37159,7 @@
      "documento": "B001-00000849",
      "cliente": "Paola Pari Paredes",
      "item": 1,
-     "descripcion": "Hospedaje hab. 102 (Matrimonial) · 1 × turno de 4 h",
+     "descripcion": "Hospedaje hab. 103 (Matrimonial) · 1 × turno de 4 h",
      "categoria": "Hospedaje",
      "cantidad": 1,
      "precio": 48,
@@ -37211,7 +37211,7 @@
      "documento": "B001-00000853",
      "cliente": "Paola Mamani Zapata",
      "item": 1,
-     "descripcion": "Hospedaje hab. 103 (Matrimonial) · 1 × turno de 4 h",
+     "descripcion": "Hospedaje hab. 201 (Matrimonial) · 1 × turno de 4 h",
      "categoria": "Hospedaje",
      "cantidad": 1,
      "precio": 48,
@@ -37334,7 +37334,7 @@
    "codigo": "ventas-detalle",
    "titulo": "Ventas (detallado)",
    "sucursal": "Hotel Centro",
-   "generado": "2026-12-01T04:48:03.990Z",
+   "generado": "2026-12-01T04:58:56.851Z",
    "filtros": [
     {
      "etiqueta": "Desde",
@@ -37648,7 +37648,7 @@
    "codigo": "ventas-detalle",
    "titulo": "Ventas (detallado)",
    "sucursal": "Hotel Centro",
-   "generado": "2026-12-01T04:48:04.000Z",
+   "generado": "2026-12-01T04:58:56.868Z",
    "filtros": [
     {
      "etiqueta": "Desde",
@@ -39191,7 +39191,7 @@
      "documento": "B001-00000849",
      "cliente": "Paola Pari Paredes",
      "item": 1,
-     "descripcion": "Hospedaje hab. 102 (Matrimonial) · 1 × turno de 4 h",
+     "descripcion": "Hospedaje hab. 103 (Matrimonial) · 1 × turno de 4 h",
      "categoria": "Hospedaje",
      "cantidad": 1,
      "precio": 48,
@@ -39243,7 +39243,7 @@
      "documento": "B001-00000853",
      "cliente": "Paola Mamani Zapata",
      "item": 1,
-     "descripcion": "Hospedaje hab. 103 (Matrimonial) · 1 × turno de 4 h",
+     "descripcion": "Hospedaje hab. 201 (Matrimonial) · 1 × turno de 4 h",
      "categoria": "Hospedaje",
      "cantidad": 1,
      "precio": 48,
@@ -39366,7 +39366,7 @@
    "codigo": "ventas-detalle",
    "titulo": "Ventas (detallado)",
    "sucursal": "Hotel Centro",
-   "generado": "2026-12-01T04:48:04.059Z",
+   "generado": "2026-12-01T04:58:56.919Z",
    "filtros": [
     {
      "etiqueta": "Desde",
@@ -45732,7 +45732,7 @@
      "documento": "B001-00000849",
      "cliente": "Paola Pari Paredes",
      "item": 1,
-     "descripcion": "Hospedaje hab. 102 (Matrimonial) · 1 × turno de 4 h",
+     "descripcion": "Hospedaje hab. 103 (Matrimonial) · 1 × turno de 4 h",
      "categoria": "Hospedaje",
      "cantidad": 1,
      "precio": 48,
@@ -45784,7 +45784,7 @@
      "documento": "B001-00000853",
      "cliente": "Paola Mamani Zapata",
      "item": 1,
-     "descripcion": "Hospedaje hab. 103 (Matrimonial) · 1 × turno de 4 h",
+     "descripcion": "Hospedaje hab. 201 (Matrimonial) · 1 × turno de 4 h",
      "categoria": "Hospedaje",
      "cantidad": 1,
      "precio": 48,
@@ -45907,7 +45907,7 @@
    "codigo": "ventas-detalle",
    "titulo": "Ventas (detallado)",
    "sucursal": "Hotel Centro",
-   "generado": "2026-12-01T04:48:04.083Z",
+   "generado": "2026-12-01T04:58:56.945Z",
    "filtros": [
     {
      "etiqueta": "Desde",
@@ -51681,7 +51681,7 @@
    "codigo": "estadistico",
    "titulo": "Estadístico comparativo",
    "sucursal": "Hotel Centro",
-   "generado": "2026-12-01T04:48:04.106Z",
+   "generado": "2026-12-01T04:58:56.976Z",
    "filtros": [
     {
      "etiqueta": "Desde",
@@ -51969,7 +51969,7 @@
    "codigo": "estadistico",
    "titulo": "Estadístico comparativo",
    "sucursal": "Hotel Centro",
-   "generado": "2026-12-01T04:48:04.119Z",
+   "generado": "2026-12-01T04:58:56.993Z",
    "filtros": [
     {
      "etiqueta": "Desde",
@@ -52257,7 +52257,7 @@
    "codigo": "estadistico",
    "titulo": "Estadístico comparativo",
    "sucursal": "Hotel Centro",
-   "generado": "2026-12-01T04:48:04.130Z",
+   "generado": "2026-12-01T04:58:57.006Z",
    "filtros": [
     {
      "etiqueta": "Desde",
@@ -52601,7 +52601,7 @@
    "codigo": "estadistico",
    "titulo": "Estadístico comparativo",
    "sucursal": "Hotel Centro",
-   "generado": "2026-12-01T04:48:04.174Z",
+   "generado": "2026-12-01T04:58:57.060Z",
    "filtros": [
     {
      "etiqueta": "Desde",
@@ -53129,7 +53129,7 @@
    "codigo": "estadistico",
    "titulo": "Estadístico comparativo",
    "sucursal": "Hotel Centro",
-   "generado": "2026-12-01T04:48:04.197Z",
+   "generado": "2026-12-01T04:58:57.086Z",
    "filtros": [
     {
      "etiqueta": "Desde",
@@ -53665,7 +53665,7 @@
    "codigo": "reservas",
    "titulo": "Reservas",
    "sucursal": "Hotel Centro",
-   "generado": "2026-12-01T04:48:04.212Z",
+   "generado": "2026-12-01T04:58:57.101Z",
    "filtros": [
     {
      "etiqueta": "Desde",
@@ -53726,8 +53726,8 @@
    "filas": [
     {
      "codigo": "R-000001",
-     "llegada": "2026-12-01T03:17:36.000Z",
-     "salida": "2026-12-01T07:17:36.000Z",
+     "llegada": "2026-12-01T03:28:24.000Z",
+     "salida": "2026-12-01T07:28:24.000Z",
      "titular": "Martín Quispe Rojas",
      "habitaciones": "202",
      "canal": "Teléfono",
@@ -53780,7 +53780,7 @@
    "codigo": "reservas",
    "titulo": "Reservas",
    "sucursal": "Hotel Centro",
-   "generado": "2026-12-01T04:48:04.219Z",
+   "generado": "2026-12-01T04:58:57.109Z",
    "filtros": [
     {
      "etiqueta": "Desde",
@@ -53878,7 +53878,7 @@
    "codigo": "reservas",
    "titulo": "Reservas",
    "sucursal": "Hotel Centro",
-   "generado": "2026-12-01T04:48:04.226Z",
+   "generado": "2026-12-01T04:58:57.120Z",
    "filtros": [
     {
      "etiqueta": "Desde",
@@ -53939,8 +53939,8 @@
    "filas": [
     {
      "codigo": "R-000001",
-     "llegada": "2026-12-01T03:17:36.000Z",
-     "salida": "2026-12-01T07:17:36.000Z",
+     "llegada": "2026-12-01T03:28:24.000Z",
+     "salida": "2026-12-01T07:28:24.000Z",
      "titular": "Martín Quispe Rojas",
      "habitaciones": "202",
      "canal": "Teléfono",
@@ -53993,7 +53993,7 @@
    "codigo": "reservas",
    "titulo": "Reservas",
    "sucursal": "Hotel Centro",
-   "generado": "2026-12-01T04:48:04.240Z",
+   "generado": "2026-12-01T04:58:57.134Z",
    "filtros": [
     {
      "etiqueta": "Desde",
@@ -54054,8 +54054,8 @@
    "filas": [
     {
      "codigo": "R-000001",
-     "llegada": "2026-12-01T03:17:36.000Z",
-     "salida": "2026-12-01T07:17:36.000Z",
+     "llegada": "2026-12-01T03:28:24.000Z",
+     "salida": "2026-12-01T07:28:24.000Z",
      "titular": "Martín Quispe Rojas",
      "habitaciones": "202",
      "canal": "Teléfono",
@@ -54108,7 +54108,7 @@
    "codigo": "reservas",
    "titulo": "Reservas",
    "sucursal": "Hotel Centro",
-   "generado": "2026-12-01T04:48:04.248Z",
+   "generado": "2026-12-01T04:58:57.142Z",
    "filtros": [
     {
      "etiqueta": "Desde",
@@ -54206,7 +54206,7 @@
    "codigo": "libro-huespedes",
    "titulo": "Libro de huéspedes",
    "sucursal": "Hotel Centro",
-   "generado": "2026-12-01T04:48:04.255Z",
+   "generado": "2026-12-01T04:58:57.148Z",
    "filtros": [
     {
      "etiqueta": "Desde",
@@ -54353,7 +54353,7 @@
     {
      "entrada": "2026-11-30T21:25:00.000Z",
      "salida": "2026-12-01T00:47:00.000Z",
-     "habitacion": "102",
+     "habitacion": "103",
      "huesped": "Paola Pari Paredes",
      "documento": "DNI 61863005",
      "nacionalidad": "Perú",
@@ -54409,7 +54409,7 @@
     {
      "entrada": "2026-11-30T23:55:00.000Z",
      "salida": "2026-12-01T03:22:00.000Z",
-     "habitacion": "103",
+     "habitacion": "201",
      "huesped": "Paola Mamani Zapata",
      "documento": "DNI 45722743",
      "nacionalidad": "Perú",
@@ -54449,7 +54449,7 @@
      "titular": "Sí"
     },
     {
-     "entrada": "2026-12-01T01:05:36.000Z",
+     "entrada": "2026-12-01T01:16:24.000Z",
      "salida": null,
      "habitacion": "203",
      "huesped": "Lucía Gutiérrez Paz",
@@ -54463,7 +54463,7 @@
      "titular": "Sí"
     },
     {
-     "entrada": "2026-12-01T01:11:36.000Z",
+     "entrada": "2026-12-01T01:22:24.000Z",
      "salida": null,
      "habitacion": "104",
      "huesped": "Valentina Soto",
@@ -54477,7 +54477,7 @@
      "titular": "Sí"
     },
     {
-     "entrada": "2026-12-01T02:47:36.000Z",
+     "entrada": "2026-12-01T02:58:24.000Z",
      "salida": null,
      "habitacion": "207",
      "huesped": "Rosa Flores Vega",
@@ -54491,7 +54491,7 @@
      "titular": "Sí"
     },
     {
-     "entrada": "2026-12-01T03:17:36.000Z",
+     "entrada": "2026-12-01T03:28:24.000Z",
      "salida": null,
      "habitacion": "102",
      "huesped": "Carlos Mendoza Ríos",
@@ -54505,7 +54505,7 @@
      "titular": "Sí"
     },
     {
-     "entrada": "2026-12-01T03:47:36.000Z",
+     "entrada": "2026-12-01T03:58:24.000Z",
      "salida": null,
      "habitacion": "205",
      "huesped": "Diego Arce",
@@ -54536,7 +54536,7 @@
    "codigo": "libro-huespedes",
    "titulo": "Libro de huéspedes",
    "sucursal": "Hotel Centro",
-   "generado": "2026-12-01T04:48:04.266Z",
+   "generado": "2026-12-01T04:58:57.156Z",
    "filtros": [
     {
      "etiqueta": "Desde",
@@ -54866,7 +54866,7 @@
    "codigo": "libro-huespedes",
    "titulo": "Libro de huéspedes",
    "sucursal": "Hotel Centro",
-   "generado": "2026-12-01T04:48:04.274Z",
+   "generado": "2026-12-01T04:58:57.162Z",
    "filtros": [
     {
      "etiqueta": "Desde",
@@ -56525,7 +56525,7 @@
     {
      "entrada": "2026-11-30T21:25:00.000Z",
      "salida": "2026-12-01T00:47:00.000Z",
-     "habitacion": "102",
+     "habitacion": "103",
      "huesped": "Paola Pari Paredes",
      "documento": "DNI 61863005",
      "nacionalidad": "Perú",
@@ -56581,7 +56581,7 @@
     {
      "entrada": "2026-11-30T23:55:00.000Z",
      "salida": "2026-12-01T03:22:00.000Z",
-     "habitacion": "103",
+     "habitacion": "201",
      "huesped": "Paola Mamani Zapata",
      "documento": "DNI 45722743",
      "nacionalidad": "Perú",
@@ -56621,7 +56621,7 @@
      "titular": "Sí"
     },
     {
-     "entrada": "2026-12-01T01:05:36.000Z",
+     "entrada": "2026-12-01T01:16:24.000Z",
      "salida": null,
      "habitacion": "203",
      "huesped": "Lucía Gutiérrez Paz",
@@ -56635,7 +56635,7 @@
      "titular": "Sí"
     },
     {
-     "entrada": "2026-12-01T01:11:36.000Z",
+     "entrada": "2026-12-01T01:22:24.000Z",
      "salida": null,
      "habitacion": "104",
      "huesped": "Valentina Soto",
@@ -56649,7 +56649,7 @@
      "titular": "Sí"
     },
     {
-     "entrada": "2026-12-01T02:47:36.000Z",
+     "entrada": "2026-12-01T02:58:24.000Z",
      "salida": null,
      "habitacion": "207",
      "huesped": "Rosa Flores Vega",
@@ -56663,7 +56663,7 @@
      "titular": "Sí"
     },
     {
-     "entrada": "2026-12-01T03:17:36.000Z",
+     "entrada": "2026-12-01T03:28:24.000Z",
      "salida": null,
      "habitacion": "102",
      "huesped": "Carlos Mendoza Ríos",
@@ -56677,7 +56677,7 @@
      "titular": "Sí"
     },
     {
-     "entrada": "2026-12-01T03:47:36.000Z",
+     "entrada": "2026-12-01T03:58:24.000Z",
      "salida": null,
      "habitacion": "205",
      "huesped": "Diego Arce",
@@ -56708,7 +56708,7 @@
    "codigo": "libro-huespedes",
    "titulo": "Libro de huéspedes",
    "sucursal": "Hotel Centro",
-   "generado": "2026-12-01T04:48:04.301Z",
+   "generado": "2026-12-01T04:58:57.192Z",
    "filtros": [
     {
      "etiqueta": "Desde",
@@ -63561,7 +63561,7 @@
     {
      "entrada": "2026-11-30T21:25:00.000Z",
      "salida": "2026-12-01T00:47:00.000Z",
-     "habitacion": "102",
+     "habitacion": "103",
      "huesped": "Paola Pari Paredes",
      "documento": "DNI 61863005",
      "nacionalidad": "Perú",
@@ -63617,7 +63617,7 @@
     {
      "entrada": "2026-11-30T23:55:00.000Z",
      "salida": "2026-12-01T03:22:00.000Z",
-     "habitacion": "103",
+     "habitacion": "201",
      "huesped": "Paola Mamani Zapata",
      "documento": "DNI 45722743",
      "nacionalidad": "Perú",
@@ -63657,7 +63657,7 @@
      "titular": "Sí"
     },
     {
-     "entrada": "2026-12-01T01:05:36.000Z",
+     "entrada": "2026-12-01T01:16:24.000Z",
      "salida": null,
      "habitacion": "203",
      "huesped": "Lucía Gutiérrez Paz",
@@ -63671,7 +63671,7 @@
      "titular": "Sí"
     },
     {
-     "entrada": "2026-12-01T01:11:36.000Z",
+     "entrada": "2026-12-01T01:22:24.000Z",
      "salida": null,
      "habitacion": "104",
      "huesped": "Valentina Soto",
@@ -63685,7 +63685,7 @@
      "titular": "Sí"
     },
     {
-     "entrada": "2026-12-01T02:47:36.000Z",
+     "entrada": "2026-12-01T02:58:24.000Z",
      "salida": null,
      "habitacion": "207",
      "huesped": "Rosa Flores Vega",
@@ -63699,7 +63699,7 @@
      "titular": "Sí"
     },
     {
-     "entrada": "2026-12-01T03:17:36.000Z",
+     "entrada": "2026-12-01T03:28:24.000Z",
      "salida": null,
      "habitacion": "102",
      "huesped": "Carlos Mendoza Ríos",
@@ -63713,7 +63713,7 @@
      "titular": "Sí"
     },
     {
-     "entrada": "2026-12-01T03:47:36.000Z",
+     "entrada": "2026-12-01T03:58:24.000Z",
      "salida": null,
      "habitacion": "205",
      "huesped": "Diego Arce",
@@ -63744,7 +63744,7 @@
    "codigo": "libro-huespedes",
    "titulo": "Libro de huéspedes",
    "sucursal": "Hotel Centro",
-   "generado": "2026-12-01T04:48:04.319Z",
+   "generado": "2026-12-01T04:58:57.212Z",
    "filtros": [
     {
      "etiqueta": "Desde",
@@ -69954,7 +69954,7 @@
    "codigo": "liquidacion-cajero",
    "titulo": "Liquidación de cajeros",
    "sucursal": "Hotel Centro",
-   "generado": "2026-12-01T04:48:04.336Z",
+   "generado": "2026-12-01T04:58:57.225Z",
    "filtros": [
     {
      "etiqueta": "Desde",
@@ -70028,7 +70028,7 @@
      "caja": "Recepción 1",
      "cajero": "recepcion1",
      "apertura": "2026-11-30T12:00:00.000Z",
-     "cierre": "2026-12-01T04:02:36.000Z",
+     "cierre": "2026-12-01T04:13:24.000Z",
      "metodo": "Efectivo",
      "ingresos": 336,
      "egresos": 0,
@@ -70041,7 +70041,7 @@
      "caja": "Recepción 1",
      "cajero": "recepcion1",
      "apertura": "2026-11-30T12:00:00.000Z",
-     "cierre": "2026-12-01T04:02:36.000Z",
+     "cierre": "2026-12-01T04:13:24.000Z",
      "metodo": "Culqi (tarjeta / QR)",
      "ingresos": 144,
      "egresos": 0,
@@ -70054,7 +70054,7 @@
      "caja": "Recepción 1",
      "cajero": "recepcion1",
      "apertura": "2026-11-30T12:00:00.000Z",
-     "cierre": "2026-12-01T04:02:36.000Z",
+     "cierre": "2026-12-01T04:13:24.000Z",
      "metodo": "Yape",
      "ingresos": 42,
      "egresos": 0,
@@ -70091,7 +70091,7 @@
    "codigo": "liquidacion-cajero",
    "titulo": "Liquidación de cajeros",
    "sucursal": "Hotel Centro",
-   "generado": "2026-12-01T04:48:04.349Z",
+   "generado": "2026-12-01T04:58:57.246Z",
    "filtros": [
     {
      "etiqueta": "Desde",
@@ -70215,7 +70215,7 @@
    "codigo": "liquidacion-cajero",
    "titulo": "Liquidación de cajeros",
    "sucursal": "Hotel Centro",
-   "generado": "2026-12-01T04:48:04.359Z",
+   "generado": "2026-12-01T04:58:57.284Z",
    "filtros": [
     {
      "etiqueta": "Desde",
@@ -70510,7 +70510,7 @@
      "caja": "Recepción 1",
      "cajero": "recepcion1",
      "apertura": "2026-11-30T12:00:00.000Z",
-     "cierre": "2026-12-01T04:02:36.000Z",
+     "cierre": "2026-12-01T04:13:24.000Z",
      "metodo": "Efectivo",
      "ingresos": 336,
      "egresos": 0,
@@ -70523,7 +70523,7 @@
      "caja": "Recepción 1",
      "cajero": "recepcion1",
      "apertura": "2026-11-30T12:00:00.000Z",
-     "cierre": "2026-12-01T04:02:36.000Z",
+     "cierre": "2026-12-01T04:13:24.000Z",
      "metodo": "Culqi (tarjeta / QR)",
      "ingresos": 144,
      "egresos": 0,
@@ -70536,7 +70536,7 @@
      "caja": "Recepción 1",
      "cajero": "recepcion1",
      "apertura": "2026-11-30T12:00:00.000Z",
-     "cierre": "2026-12-01T04:02:36.000Z",
+     "cierre": "2026-12-01T04:13:24.000Z",
      "metodo": "Yape",
      "ingresos": 42,
      "egresos": 0,
@@ -70573,7 +70573,7 @@
    "codigo": "liquidacion-cajero",
    "titulo": "Liquidación de cajeros",
    "sucursal": "Hotel Centro",
-   "generado": "2026-12-01T04:48:04.402Z",
+   "generado": "2026-12-01T04:58:57.324Z",
    "filtros": [
     {
      "etiqueta": "Desde",
@@ -71648,7 +71648,7 @@
      "caja": "Recepción 1",
      "cajero": "recepcion1",
      "apertura": "2026-11-30T12:00:00.000Z",
-     "cierre": "2026-12-01T04:02:36.000Z",
+     "cierre": "2026-12-01T04:13:24.000Z",
      "metodo": "Efectivo",
      "ingresos": 336,
      "egresos": 0,
@@ -71661,7 +71661,7 @@
      "caja": "Recepción 1",
      "cajero": "recepcion1",
      "apertura": "2026-11-30T12:00:00.000Z",
-     "cierre": "2026-12-01T04:02:36.000Z",
+     "cierre": "2026-12-01T04:13:24.000Z",
      "metodo": "Culqi (tarjeta / QR)",
      "ingresos": 144,
      "egresos": 0,
@@ -71674,7 +71674,7 @@
      "caja": "Recepción 1",
      "cajero": "recepcion1",
      "apertura": "2026-11-30T12:00:00.000Z",
-     "cierre": "2026-12-01T04:02:36.000Z",
+     "cierre": "2026-12-01T04:13:24.000Z",
      "metodo": "Yape",
      "ingresos": 42,
      "egresos": 0,
@@ -71711,7 +71711,7 @@
    "codigo": "liquidacion-cajero",
    "titulo": "Liquidación de cajeros",
    "sucursal": "Hotel Centro",
-   "generado": "2026-12-01T04:48:04.423Z",
+   "generado": "2026-12-01T04:58:57.346Z",
    "filtros": [
     {
      "etiqueta": "Desde",
@@ -72914,7 +72914,7 @@
    "codigo": "comprobantes-sunat",
    "titulo": "Comprobantes por estado SUNAT",
    "sucursal": "Hotel Centro",
-   "generado": "2026-12-01T04:48:04.441Z",
+   "generado": "2026-12-01T04:58:57.369Z",
    "columnas": [
     {
      "clave": "fecha",
@@ -73184,7 +73184,7 @@
    "codigo": "comprobantes-sunat",
    "titulo": "Comprobantes por estado SUNAT",
    "sucursal": "Hotel Centro",
-   "generado": "2026-12-01T04:48:04.451Z",
+   "generado": "2026-12-01T04:58:57.380Z",
    "columnas": [
     {
      "clave": "fecha",
@@ -73454,7 +73454,7 @@
    "codigo": "comprobantes-sunat",
    "titulo": "Comprobantes por estado SUNAT",
    "sucursal": "Hotel Centro",
-   "generado": "2026-12-01T04:48:04.471Z",
+   "generado": "2026-12-01T04:58:57.391Z",
    "columnas": [
     {
      "clave": "fecha",
@@ -74734,7 +74734,7 @@
    "codigo": "comprobantes-sunat",
    "titulo": "Comprobantes por estado SUNAT",
    "sucursal": "Hotel Centro",
-   "generado": "2026-12-01T04:48:04.548Z",
+   "generado": "2026-12-01T04:58:57.460Z",
    "columnas": [
     {
      "clave": "fecha",
@@ -79564,7 +79564,7 @@
    "codigo": "comprobantes-sunat",
    "titulo": "Comprobantes por estado SUNAT",
    "sucursal": "Hotel Centro",
-   "generado": "2026-12-01T04:48:04.584Z",
+   "generado": "2026-12-01T04:58:57.503Z",
    "columnas": [
     {
      "clave": "fecha",
@@ -83834,7 +83834,7 @@
    "codigo": "estado-habitaciones",
    "titulo": "Estado de habitaciones",
    "sucursal": "Hotel Centro",
-   "generado": "2026-12-01T04:48:04.619Z",
+   "generado": "2026-12-01T04:58:57.541Z",
    "columnas": [
     {
      "clave": "piso",
@@ -83887,16 +83887,16 @@
      "habitacion": "102",
      "tipo": "Matrimonial",
      "estado": "Ocupada",
-     "desde": "2026-12-01T04:47:36.000Z",
+     "desde": "2026-12-01T04:58:24.000Z",
      "huesped": "Carlos Mendoza Ríos",
-     "salida": "2026-12-01T07:17:36.000Z"
+     "salida": "2026-12-01T07:28:24.000Z"
     },
     {
      "piso": "1er nivel",
      "habitacion": "103",
      "tipo": "Matrimonial",
      "estado": "Limpieza",
-     "desde": "2026-12-01T04:07:36.000Z",
+     "desde": "2026-12-01T04:18:24.000Z",
      "huesped": null,
      "salida": null
     },
@@ -83905,9 +83905,9 @@
      "habitacion": "104",
      "tipo": "Matrimonial",
      "estado": "Ocupada",
-     "desde": "2026-12-01T04:47:36.000Z",
+     "desde": "2026-12-01T04:58:24.000Z",
      "huesped": "Valentina Soto",
-     "salida": "2026-12-01T05:11:36.000Z"
+     "salida": "2026-12-01T05:22:24.000Z"
     },
     {
      "piso": "1er nivel",
@@ -83923,7 +83923,7 @@
      "habitacion": "201",
      "tipo": "Matrimonial",
      "estado": "Limpieza",
-     "desde": "2026-12-01T04:37:36.000Z",
+     "desde": "2026-12-01T04:48:24.000Z",
      "huesped": null,
      "salida": null
     },
@@ -83932,7 +83932,7 @@
      "habitacion": "202",
      "tipo": "Matrimonial",
      "estado": "Reservada",
-     "desde": "2026-12-01T04:47:36.000Z",
+     "desde": "2026-12-01T04:58:24.000Z",
      "huesped": null,
      "salida": null
     },
@@ -83941,9 +83941,9 @@
      "habitacion": "203",
      "tipo": "Matrimonial",
      "estado": "Ocupada",
-     "desde": "2026-12-01T04:47:36.000Z",
+     "desde": "2026-12-01T04:58:24.000Z",
      "huesped": "Lucía Gutiérrez Paz",
-     "salida": "2026-12-01T04:05:36.000Z"
+     "salida": "2026-12-01T04:16:24.000Z"
     },
     {
      "piso": "2do nivel",
@@ -83959,16 +83959,16 @@
      "habitacion": "205",
      "tipo": "Matrimonial",
      "estado": "Ocupada",
-     "desde": "2026-12-01T04:47:36.000Z",
+     "desde": "2026-12-01T04:58:24.000Z",
      "huesped": "Diego Arce",
-     "salida": "2026-12-01T09:47:36.000Z"
+     "salida": "2026-12-01T09:58:24.000Z"
     },
     {
      "piso": "2do nivel",
      "habitacion": "206",
      "tipo": "Matrimonial",
      "estado": "Confirmada",
-     "desde": "2026-12-01T04:47:36.000Z",
+     "desde": "2026-12-01T04:58:24.000Z",
      "huesped": null,
      "salida": null
     },
@@ -83977,7 +83977,7 @@
      "habitacion": "207",
      "tipo": "Matrimonial",
      "estado": "Ocupada",
-     "desde": "2026-12-01T04:47:36.000Z",
+     "desde": "2026-12-01T04:58:24.000Z",
      "huesped": "Rosa Flores Vega",
      "salida": "2026-12-01T14:00:00.000Z"
     },
@@ -83995,7 +83995,7 @@
      "habitacion": "209",
      "tipo": "Matrimonial",
      "estado": "Mantenimiento",
-     "desde": "2026-11-30T23:47:36.000Z",
+     "desde": "2026-11-30T23:58:24.000Z",
      "huesped": null,
      "salida": null
     }
@@ -84898,7 +84898,7 @@
      "caja": "Recepción 1",
      "cajero": "Luis Quispe Flores",
      "apertura": "2026-11-30T12:00:00.000Z",
-     "cierre": "2026-12-01T04:02:36.000Z",
+     "cierre": "2026-12-01T04:13:24.000Z",
      "estado": "CERRADA",
      "fondo": "100.00",
      "esperado": "436.00",
@@ -84978,7 +84978,7 @@
    "cajero": "Luis Quispe Flores",
    "username": "recepcion1",
    "apertura": "2026-11-30T12:00:00.000Z",
-   "cierre": "2026-12-01T04:02:36.000Z",
+   "cierre": "2026-12-01T04:13:24.000Z",
    "estado": "CERRADA",
    "comprobantes": 11,
    "esperado": "436.00",
@@ -91405,7 +91405,7 @@
      "tipo": "INGRESO",
      "metodo": "Efectivo",
      "monto": "48.00",
-     "descripcion": "B001-00000853 · hab. 103",
+     "descripcion": "B001-00000853 · hab. 201",
      "documento": null,
      "reserva": null,
      "usuario": "recepcion1"
@@ -91457,7 +91457,7 @@
      "tipo": "INGRESO",
      "metodo": "Efectivo",
      "monto": "48.00",
-     "descripcion": "B001-00000849 · hab. 102",
+     "descripcion": "B001-00000849 · hab. 103",
      "documento": null,
      "reserva": null,
      "usuario": "recepcion1"
@@ -91519,7 +91519,7 @@
    "ruc": "20123456789",
    "sucursal": "Hotel Centro",
    "numero": "LIQ-000121",
-   "cierre": "2026-12-01T04:02:36.000Z",
+   "cierre": "2026-12-01T04:13:24.000Z",
    "esperado": "436.00",
    "declarado": "436.00",
    "diferencia": "0.00",
@@ -91787,7 +91787,7 @@
    }
   },
   "3": {
-   "id": 1255,
+   "id": 1251,
    "estado": "FINALIZADA",
    "habitacion": {
     "id": 3,
@@ -91795,14 +91795,14 @@
     "tipo": "Matrimonial",
     "capacidad": 3
    },
-   "checkin": "2026-11-30T23:55:00.000Z",
-   "salidaPrevista": "2026-12-01T03:55:00.000Z",
-   "checkout": "2026-12-01T03:22:00.000Z",
+   "checkin": "2026-11-30T21:25:00.000Z",
+   "salidaPrevista": "2026-12-01T01:25:00.000Z",
+   "checkout": "2026-12-01T00:47:00.000Z",
    "turno": "Turno 4 horas",
    "horasTurno": 4,
    "cantidad": 1,
    "precio": "48.00",
-   "canal": "Teléfono",
+   "canal": "Recepción",
    "procedencia": "Tacna, Perú",
    "destino": null,
    "motivoViaje": "Otros",
@@ -91810,10 +91810,10 @@
    "reserva": null,
    "huespedes": [
     {
-     "id": 23,
+     "id": 54,
      "titular": true,
-     "nombre": "Paola Mamani Zapata",
-     "documento": "DNI 45722743"
+     "nombre": "Paola Pari Paredes",
+     "documento": "DNI 61863005"
     }
    ],
    "cargos": [],
@@ -91825,7 +91825,7 @@
       "cantidad": 1,
       "precioUnitario": "48.00",
       "total": "48.00",
-      "estanciaId": "1255"
+      "estanciaId": "1251"
      }
     ],
     "pendientes": [],
@@ -91834,8 +91834,8 @@
     "cobrado": "48.00",
     "comprobantes": [
      {
-      "id": 1249,
-      "numero": "B001-00000853",
+      "id": 1245,
+      "numero": "B001-00000849",
       "total": "48.00"
      }
     ],
@@ -91899,6 +91899,68 @@
       "id": 1231,
       "numero": "B001-00000842",
       "total": "55.00"
+     }
+    ],
+    "adelanto": "0.00",
+    "saldo": "0.00",
+    "comision": {
+     "porcentaje": "0.00",
+     "monto": "0.00"
+    },
+    "reserva": null
+   }
+  },
+  "6": {
+   "id": 1255,
+   "estado": "FINALIZADA",
+   "habitacion": {
+    "id": 6,
+    "numero": "201",
+    "tipo": "Matrimonial",
+    "capacidad": 3
+   },
+   "checkin": "2026-11-30T23:55:00.000Z",
+   "salidaPrevista": "2026-12-01T03:55:00.000Z",
+   "checkout": "2026-12-01T03:22:00.000Z",
+   "turno": "Turno 4 horas",
+   "horasTurno": 4,
+   "cantidad": 1,
+   "precio": "48.00",
+   "canal": "Teléfono",
+   "procedencia": "Tacna, Perú",
+   "destino": null,
+   "motivoViaje": "Otros",
+   "placa": null,
+   "reserva": null,
+   "huespedes": [
+    {
+     "id": 23,
+     "titular": true,
+     "nombre": "Paola Mamani Zapata",
+     "documento": "DNI 45722743"
+    }
+   ],
+   "cargos": [],
+   "cuenta": {
+    "lineas": [
+     {
+      "tipo": "HOSPEDAJE",
+      "descripcion": "Hospedaje hab. 201 (Matrimonial) · 1 × turno de 4 h",
+      "cantidad": 1,
+      "precioUnitario": "48.00",
+      "total": "48.00",
+      "estanciaId": "1255"
+     }
+    ],
+    "pendientes": [],
+    "total": "48.00",
+    "porCobrar": "0.00",
+    "cobrado": "48.00",
+    "comprobantes": [
+     {
+      "id": 1249,
+      "numero": "B001-00000853",
+      "total": "48.00"
      }
     ],
     "adelanto": "0.00",
