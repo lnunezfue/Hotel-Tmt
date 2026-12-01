@@ -90,6 +90,8 @@ interface Datos {
   salidas: Record<number, { estancia: EstanciaDemo; checkout: string }>;
   /** Comprobantes de la foto anulados en la demo. */
   anulados: number[];
+  /** Fondo fijo de apertura por caja cambiado por administración en la demo. */
+  fondos: Record<number, string>;
   /** Estadías terminadas en la demo (para el libro de huéspedes). */
   terminadas: Array<{ estancia: EstanciaDemo; habitacion: string; salida: string }>;
   ultimoCierre: null | { id: number; cierre: string; esperado: string; declarado: string; diferencia: string; usuario: string };
@@ -182,6 +184,7 @@ function inicial(): Datos {
     }])),
     anulados: [],
     terminadas: [],
+    fondos: {},
     comprobantes: [],
     // Las boletas del pago adelantado de la foto ya usaron sus números
     correlativos: { B001: pagados.filter((c) => c.numero.startsWith('B001')).length },
@@ -722,6 +725,12 @@ function cargarConsumos(h: Hab, b: Record<string, unknown>) {
 
 // ── Turnos de caja y liquidaciones ──────────────────────────────
 
+/** Cajas de la sucursal con su fondo fijo (el de la foto o el que cambió administración en la demo). */
+function cajasDemo(todas = false): Array<{ id: number; nombre: string; fondoFijo: string; activo: boolean; abierta: boolean; turnos: number }> {
+  const foto = (F.rutas['/caja/cajas'] as Array<{ id: number; nombre: string; fondoFijo?: string; activo: boolean; abierta: boolean; turnos: number }> | undefined) ?? [{ id: 1, nombre: 'Recepción 1', activo: true, abierta: false, turnos: 0 }];
+  return foto.filter((c) => todas || c.activo).map((c, i) => ({ ...c, fondoFijo: db.fondos[c.id] ?? c.fondoFijo ?? '100.00', abierta: i === 0 && !!db.caja }));
+}
+
 /** Liquidación de un turno de la demo, con el mismo formato que la API. */
 function liquidacionDemo(c: CajaDemo, cierre: null | { fecha: string; conteo: Array<{ denominacion: number; cantidad: number }>; declarados: Array<{ metodoPagoId: number; monto: number }>; justificacion: string | null }): Liquidacion {
   const s = sesionCaja(c)!;
@@ -999,7 +1008,8 @@ export async function responder<T>(rutaCompleta: string, init: RequestInit): Pro
     const hist = m(/^\/hospedaje\/habitaciones\/(\d+)\/historial$/);
     if (hist) return salida(db.habs.find((h) => h.id === Number(hist[1]))?.historial ?? []);
     if (ruta === '/hospedaje/tarifas/historial') return salida([]);
-    if (ruta === '/caja') return salida({ cajas: [{ id: 1, nombre: 'Recepción 1' }], sesion: sesionCaja(db.caja, !tienePermiso('caja.supervisar')), ultimoCierre: db.ultimoCierre });
+    if (ruta === '/caja/cajas') return salida(cajasDemo(true));
+    if (ruta === '/caja') return salida({ cajas: cajasDemo().map(({ id: i, nombre, fondoFijo }) => ({ id: i, nombre, fondoFijo })), sesion: sesionCaja(db.caja, !tienePermiso('caja.supervisar')), ultimoCierre: db.ultimoCierre });
     if (ruta === '/caja/sesiones') return salida(sesionesCaja(q));
     const liq = m(/^\/caja\/sesiones\/(\d+)\/liquidacion$/);
     if (liq) return salida(liquidacion(Number(liq[1])));
@@ -1047,7 +1057,8 @@ export async function responder<T>(rutaCompleta: string, init: RequestInit): Pro
 
   if (ruta === '/caja/abrir') {
     if (db.caja) return error(409, 'Ya hay una caja abierta en la sucursal');
-    db.caja = { id: id(), apertura: new Date().toISOString(), montoApertura: Number(b.monto).toFixed(2), usuario: usuarioActual().nombre as string, username: db.usuario ?? 'admin', movimientos: [], comprobantes: [] };
+    // Abre con el fondo fijo de la caja: recepción no elige el monto (como la API)
+    db.caja = { id: id(), apertura: new Date().toISOString(), montoApertura: cajasDemo()[0]?.fondoFijo ?? '100.00', usuario: usuarioActual().nombre as string, username: db.usuario ?? 'admin', movimientos: [], comprobantes: [] };
     marcar('caja');
     return salida(sesionCaja());
   }
@@ -1173,6 +1184,15 @@ export async function responder<T>(rutaCompleta: string, init: RequestInit): Pro
   if (reabrir) return salida(reabrirSalida(Number(reabrir[1]), b));
   const consumos = m(/^\/estancias\/(\d+)\/consumos$/);
   if (consumos) return salida(cargarConsumos(habDeEstancia(Number(consumos[1])), b));
+  const editCaja = m(/^\/caja\/cajas\/(\d+)$/);
+  if (editCaja && metodoHttp === 'PATCH' && b.fondoFijo !== undefined && Object.keys(b).length === 1) {
+    if (!tienePermiso('config.empresa')) return error(403, 'No tienes permiso para esta acción');
+    const f = Number(b.fondoFijo);
+    if (!(f >= 0 && f <= 10_000)) return error(400, 'El fondo fijo va de S/ 0 a S/ 10 000');
+    const c = cajasDemo(true).find((x) => x.id === Number(editCaja[1])) ?? error(404, 'La caja no existe en tu sucursal');
+    db.fondos[c.id] = f.toFixed(2);
+    return salida({ ...c, fondoFijo: db.fondos[c.id] });
+  }
   const revision = m(/^\/caja\/sesiones\/(\d+)\/revision$/);
   if (revision && metodoHttp === 'PATCH') {
     if (!tienePermiso('caja.supervisar')) return error(403, 'No tienes permiso para esta acción');

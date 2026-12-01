@@ -6,7 +6,7 @@ import { puede, useSesion } from '../features/auth/sesion';
 
 /** El proceso de un día en el hotel, en el orden en que ocurre. */
 const PASOS: Array<{ id: PasoRecorrido; titulo: string; como: string; ir: string; boton: string }> = [
-  { id: 'caja', titulo: 'Abrir la caja', como: 'Al empezar el turno: «Abrir caja» con el sencillo del cajón. Sin caja abierta no se cobra.', ir: '/caja', boton: 'Ir a Caja' },
+  { id: 'caja', titulo: 'Abrir la caja', como: 'Al empezar el turno: «Abrir caja». Abre con el fondo fijo de S/ 100 que define administración (Configuración → Cajas); recepción no lo escribe. Sin caja abierta no se cobra.', ir: '/caja', boton: 'Ir a Caja' },
   { id: 'checkin', titulo: 'Recibir a una pareja y cobrar', como: 'En el plano o el tablero, abre una habitación libre → «Check-in directo». Propone 4 horas y muestra a qué hora sale; cobra por adelantado en efectivo (calcula el vuelto) o con Culqi.', ir: '/plano', boton: 'Ir al Plano' },
   { id: 'anulacion', titulo: 'El huésped no se quedó', como: 'Abre la habitación que acabas de registrar → «Ver estadía» → «¿No se queda? Anular el check-in» (hasta 60 minutos y sin consumos). Recepción necesita la clave de un supervisor (admin · Hotel2026!): se devuelve el pago desde la caja y la boleta queda anulada.', ir: '/', boton: 'Ir al Tablero' },
   { id: 'extension', titulo: 'Se quedan más tiempo', como: 'Abre la 102 (entró hace hora y media) → «Ver estadía» → «Extender estadía» 1 turno y luego «Cobrar» la diferencia. Si la extensión pasa la hora máxima de su franja (18:00 si entraron de mañana, 6:00 si de noche), el sistema no la deja: pruébalo con la que acabas de registrar.', ir: '/', boton: 'Ir al Tablero' },
