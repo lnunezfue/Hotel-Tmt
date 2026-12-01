@@ -345,7 +345,12 @@ async function main() {
   // 60 días de historia para el panel gerencial y los reportes (termina antes de las estadías en curso)
   const historia = await sembrarHistorial(prisma, {
     empresaId: empresa.id, centroId: centro.id, altoId: alto.id, usuarios: { recepcion1: creados.recepcion1, recepcion2: creados.recepcion2 },
-    canales, turnos, dias: 60, hasta: new Date(ahora - h(4)),
+    canales, turnos, dias: 60, hasta: new Date(ahora - 45 * 60_000),
+    // Las habitaciones ocupadas o en limpieza ahora no pueden tener una estadía de la historia encima
+    bloqueos: Object.fromEntries([
+      ...ocupadas.map(([key, , , , desde]) => [habs[key], ahora - h(desde)]),
+      ...otros.map(([key, , minutos]) => [habs[key], ahora - minutos * 60_000]),
+    ]),
   });
 
   // Boletas de lo cobrado al ingreso en el turno anterior (su caja ya se cerró); siguen la numeración de la historia

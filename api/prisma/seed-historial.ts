@@ -19,8 +19,10 @@ export interface ContextoHistorial {
   canales: Array<{ id: number; nombre: string }>;
   turnos: Array<{ id: number; duracion_horas: number }>;
   dias: number;
-  /** Hasta cuándo puede terminar una estadía de la historia (antes de las estadías en curso del seed). */
+  /** Hasta cuándo puede terminar una estadía de la historia. */
   hasta: Date;
+  /** Habitación → instante antes del cual debe terminar su historia (está ocupada o en limpieza desde entonces). */
+  bloqueos?: Record<number, number>;
 }
 
 const H = 3_600_000;
@@ -60,7 +62,7 @@ const PESO_HORA_CENTRO = [3, 2, 1.5, 1, 0.5, 0.3, 0.3, 0.5, 1, 1.5, 2, 2.5, 3, 3
 const PESO_HORA_ALTO = [0.2, 0.1, 0, 0, 0, 0, 0.2, 0.5, 1, 1.5, 2, 2.5, 3, 3.5, 3.5, 3, 3, 3, 3, 2.5, 2, 1.5, 1, 0.5];
 
 export async function sembrarHistorial(prisma: Db, c: ContextoHistorial) {
-  const rnd = azar(20261130);
+  const rnd = azar(Number(process.env.SEMILLA_HISTORIA ?? 20261130));
   const ahora = Date.now();
 
   // Clientes de paso (DNI) y empresas (RUC) para las facturas
@@ -150,7 +152,7 @@ export async function sembrarHistorial(prisma: Db, c: ContextoHistorial) {
     const tendencia = d / c.dias; // el último mes viene creciendo
     for (const suc of [c.centroId, c.altoId]) {
       const centro = suc === c.centroId;
-      const base = centro ? 11 + Math.round(3 * tendencia) : 4 + Math.round(tendencia);
+      const base = centro ? 10 + Math.round(5 * tendencia) : 4 + Math.round(1.5 * tendencia);
       const extra = semana === 5 || semana === 6 ? (centro ? 7 : 2) : semana === 0 ? (centro ? 3 : 1) : 0;
       const llegadas = Math.max(2, base + extra + rnd.entre(-2, 2));
       const horasLlegada = Array.from({ length: llegadas }, () => rnd.peso((centro ? PESO_HORA_CENTRO : PESO_HORA_ALTO).map((p, i) => [i, p] as [number, number])));
@@ -174,7 +176,7 @@ export async function sembrarHistorial(prisma: Db, c: ContextoHistorial) {
         // Algunos se van antes (las parejas casi nunca agotan el turno completo)
         const checkout = salida - rnd.entre(0, horas >= 12 ? 90 : 40) * 60_000;
         if (checkout > c.hasta.getTime()) continue;
-        const candidatas = habs.filter((x) => x.sucursal_id === suc && (libre.get(x.id) ?? 0) <= checkin);
+        const candidatas = habs.filter((x) => x.sucursal_id === suc && (libre.get(x.id) ?? 0) <= checkin && checkout + 30 * 60_000 <= (c.bloqueos?.[x.id] ?? Infinity));
         if (!candidatas.length) continue;
         // La doble sale menos (es para grupos)
         const hab = rnd.peso(candidatas.map((x) => [x, x.tipo_habitacion.nombre === 'Doble' && centro ? 1 : 4] as [typeof x, number]));
