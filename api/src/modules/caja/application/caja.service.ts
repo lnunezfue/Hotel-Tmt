@@ -52,7 +52,7 @@ export class CajaService {
 
   /** Estado de la caja de la sucursal: sesión abierta con sus movimientos y totales por método. */
   async actual(actor: UsuarioSesion) {
-    const cajas = await this.prisma.caja.findMany({ where: { sucursal_id: actor.sucursalId, activo: true }, select: { id: true, nombre: true } });
+    const cajas = (await this.prisma.caja.findMany({ where: { sucursal_id: actor.sucursalId, activo: true }, select: { id: true, nombre: true, fondo_fijo: true } })).map((c) => ({ id: c.id, nombre: c.nombre, fondoFijo: c.fondo_fijo.toFixed(2) }));
     const s = await this.sesionAbierta(this.prisma, actor.sucursalId);
     const ultima = await this.prisma.caja_sesion.findFirst({
       where: { estado: 'CERRADA', caja: { sucursal_id: actor.sucursalId } },
@@ -121,15 +121,15 @@ export class CajaService {
     };
   }
 
-  async abrir(actor: UsuarioSesion, d: { cajaId?: number; monto: number }) {
-    if (!(d.monto >= 0)) throw new BadRequestException('El monto de apertura no puede ser negativo');
+  /** Abre el turno con el fondo fijo de la caja: recepción no elige el monto (pedido de gerencia 1/12). */
+  async abrir(actor: UsuarioSesion, d: { cajaId?: number }) {
     const caja = await this.prisma.caja.findFirst({ where: { sucursal_id: actor.sucursalId, activo: true, ...(d.cajaId && { id: d.cajaId }) }, orderBy: { id: 'asc' } });
     if (!caja) throw new BadRequestException('La sucursal no tiene una caja activa');
     if (await this.sesionAbierta(this.prisma, actor.sucursalId)) throw new ConflictException('Ya hay una caja abierta en la sucursal');
     try {
       const s = await this.prisma.$transaction(async (tx) => {
-        const nueva = await tx.caja_sesion.create({ data: { caja_id: caja.id, usuario_id: actor.sub, monto_apertura: new Prisma.Decimal(d.monto.toFixed(2)) } });
-        await this.auditoria.registrar(tx, { accion: 'caja.abrir', tabla: 'caja_sesion', registroId: nueva.id, despues: { caja: caja.nombre, monto: d.monto } });
+        const nueva = await tx.caja_sesion.create({ data: { caja_id: caja.id, usuario_id: actor.sub, monto_apertura: caja.fondo_fijo } });
+        await this.auditoria.registrar(tx, { accion: 'caja.abrir', tabla: 'caja_sesion', registroId: nueva.id, despues: { caja: caja.nombre, monto: caja.fondo_fijo.toFixed(2) } });
         return nueva;
       });
       return this.resumen(s.id, actor);
@@ -259,10 +259,10 @@ export class CajaService {
       orderBy: { id: 'asc' },
       include: { caja_sesion: { where: { estado: 'ABIERTA' }, select: { id: true } }, _count: { select: { caja_sesion: true } } },
     });
-    return filas.map((c) => ({ id: c.id, nombre: c.nombre, activo: c.activo, abierta: c.caja_sesion.length > 0, turnos: c._count.caja_sesion }));
+    return filas.map((c) => ({ id: c.id, nombre: c.nombre, fondoFijo: c.fondo_fijo.toFixed(2), activo: c.activo, abierta: c.caja_sesion.length > 0, turnos: c._count.caja_sesion }));
   }
 
-  async crearCaja(sucursalId: number, nombre: string) {
+  async crearCaja(sucursalId: number, nombre: string, fondoFijo = 100) {
     let n: string;
     try {
       n = normalizarNombreCaja(nombre);
@@ -272,18 +272,19 @@ export class CajaService {
     }
     try {
       const c = await this.prisma.$transaction(async (tx) => {
-        const caja = await tx.caja.create({ data: { sucursal_id: sucursalId, nombre: n } });
-        await this.auditoria.registrar(tx, { accion: 'caja.crear', tabla: 'caja', registroId: caja.id, despues: { nombre: n } });
+        const caja = await tx.caja.create({ data: { sucursal_id: sucursalId, nombre: n, fondo_fijo: new Prisma.Decimal(fondoFijo.toFixed(2)) } });
+        await this.auditoria.registrar(tx, { accion: 'caja.crear', tabla: 'caja', registroId: caja.id, despues: { nombre: n, fondoFijo: fondoFijo.toFixed(2) } });
         return caja;
       });
-      return { id: c.id, nombre: c.nombre, activo: c.activo, abierta: false, turnos: 0 };
+      return { id: c.id, nombre: c.nombre, fondoFijo: c.fondo_fijo.toFixed(2), activo: c.activo, abierta: false, turnos: 0 };
     } catch (e) {
       if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002') throw new ConflictException(`Ya existe la caja «${n}» en esta sucursal`);
       throw e;
     }
   }
 
-  async editarCaja(sucursalId: number, id: number, d: { nombre?: string; activo?: boolean }) {
+  /** El fondo fijo nuevo rige desde el próximo turno; el turno abierto conserva el suyo. */
+  async editarCaja(sucursalId: number, id: number, d: { nombre?: string; activo?: boolean; fondoFijo?: number }) {
     const antes = await this.prisma.caja.findFirst({ where: { id, sucursal_id: sucursalId } });
     if (!antes) throw new NotFoundException('La caja no existe en tu sucursal');
     let nombre: string | undefined;
@@ -300,7 +301,7 @@ export class CajaService {
           const activas = await tx.$queryRaw<Array<{ id: number }>>`SELECT id FROM caja WHERE sucursal_id = ${sucursalId} AND activo = 1 FOR UPDATE`;
           if (activas.length <= 1) throw new ConflictException('Es la única caja activa de la sucursal');
         }
-        const despues = await tx.caja.update({ where: { id }, data: { ...(nombre !== undefined && { nombre }), ...(d.activo !== undefined && { activo: d.activo }) } });
+        const despues = await tx.caja.update({ where: { id }, data: { ...(nombre !== undefined && { nombre }), ...(d.activo !== undefined && { activo: d.activo }), ...(d.fondoFijo !== undefined && { fondo_fijo: new Prisma.Decimal(d.fondoFijo.toFixed(2)) }) } });
         await this.auditoria.registrar(tx, { accion: 'caja.editar', tabla: 'caja', registroId: id, antes, despues });
       });
     } catch (e) {

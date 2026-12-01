@@ -7,7 +7,8 @@ import { UsuarioActual, UsuarioSesion } from '../../common/usuario-actual.decora
 import { ZodValidationPipe } from '../../common/zod-validation.pipe';
 import { CajaService, CONCEPTOS_MANUALES } from './application/caja.service';
 
-const AbrirSchema = z.object({ cajaId: z.number().int().positive().optional(), monto: z.number().min(0).max(100_000) });
+// El monto de apertura es el fondo fijo de la caja (lo configura administración); si el cliente manda «monto», se ignora
+const AbrirSchema = z.object({ cajaId: z.number().int().positive().optional() });
 const CerrarSchema = z.object({
   /** Conteo del efectivo por billetes y monedas: la suma es el efectivo declarado (observaciones de gerencia D8). */
   conteo: z.array(z.object({ denominacion: z.number().positive().max(200), cantidad: z.number().int().min(0).max(100_000) })).max(11),
@@ -16,8 +17,9 @@ const CerrarSchema = z.object({
 });
 const RevisionSchema = z.object({ estado: z.enum(['CONFORME', 'OBSERVADA']), comentario: z.string().max(500).nullable().optional() });
 const DiaSchema = z.object({ fecha: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Usa AAAA-MM-DD') });
-const CajaSchema = z.object({ nombre: z.string().max(120) });
-const EditarCajaSchema = z.object({ nombre: z.string().max(120), activo: z.boolean() }).partial().refine((o) => Object.keys(o).length > 0, 'No hay cambios');
+const FondoFijo = z.number().min(0).max(10_000);
+const CajaSchema = z.object({ nombre: z.string().max(120), fondoFijo: FondoFijo.optional() });
+const EditarCajaSchema = z.object({ nombre: z.string().max(120), activo: z.boolean(), fondoFijo: FondoFijo }).partial().refine((o) => Object.keys(o).length > 0, 'No hay cambios');
 const Fecha = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Usa AAAA-MM-DD');
 const SesionesSchema = z.object({ desde: Fecha, hasta: Fecha, usuarioId: z.coerce.number().int().positive().optional() });
 const MovimientoSchema = z.object({ concepto: z.enum(CONCEPTOS_MANUALES), monto: z.number().positive().max(100_000), descripcion: z.string().trim().min(3).max(250), documento: z.string().max(40).nullable().optional() });
@@ -74,7 +76,7 @@ export class CajaController {
   @Auditar('caja.crear')
   @Post('cajas')
   crearCaja(@UsuarioActual() u: UsuarioSesion, @Body(new ZodValidationPipe(CajaSchema)) body: z.infer<typeof CajaSchema>) {
-    return this.caja.crearCaja(u.sucursalId, body.nombre);
+    return this.caja.crearCaja(u.sucursalId, body.nombre, body.fondoFijo);
   }
 
   @RequierePermiso('config.empresa')

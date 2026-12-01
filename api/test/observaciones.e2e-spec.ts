@@ -141,15 +141,16 @@ describe('Observaciones de gerencia (e2e)', () => {
     it('cuenta por denominación, justifica, la revisa un supervisor y entra a la liquidación diaria', async () => {
       await cerrarSiHay();
       const cajero = await login(['caja.abrir', 'caja.cerrar', 'comprobante.emitir']);
-      expect((await post('/caja/abrir', { monto: 50 }, cajero.cookie)).status).toBe(200);
+      // Abre con el fondo fijo de la caja (S/ 100)
+      expect((await post('/caja/abrir', {}, cajero.cookie)).status).toBe(200);
       const gasto = await post('/caja/movimientos', { concepto: 'GASTO', monto: 5.5, descripcion: 'Foco para la 2', documento: 'R-0012' }, cajero.cookie);
       expect(gasto.status).toBe(200);
-      // Esperado: 50 − 5.50 = 44.50; cuenta 44.30 (dos monedas de 0.10 menos)
-      const conteo = [{ denominacion: 20, cantidad: 2 }, { denominacion: 2, cantidad: 2 }, { denominacion: 0.1, cantidad: 3 }];
+      // Esperado: 100 − 5.50 = 94.50; cuenta 94.30 (dos monedas de 0.10 menos)
+      const conteo = [{ denominacion: 50, cantidad: 1 }, { denominacion: 20, cantidad: 2 }, { denominacion: 2, cantidad: 2 }, { denominacion: 0.1, cantidad: 3 }];
       expect((await post('/caja/cerrar', { conteo }, cajero.cookie)).status).toBe(400);
       const cierre = await post('/caja/cerrar', { conteo, justificacion: 'Faltan dos monedas de 10 céntimos' }, cajero.cookie);
       expect(cierre.status).toBe(200);
-      expect(cierre.body).toMatchObject({ esperado: '44.50', declarado: '44.30', diferencia: '-0.20' });
+      expect(cierre.body).toMatchObject({ esperado: '94.50', declarado: '94.30', diferencia: '-0.20' });
       const id = cierre.body.id as number;
 
       // Nadie revisa su propio turno; observar exige comentario; conforme es definitivo
@@ -164,10 +165,11 @@ describe('Observaciones de gerencia (e2e)', () => {
       expect(conforme.body).toMatchObject({
         numero: `LIQ-${String(id).padStart(6, '0')}`,
         justificacion: 'Faltan dos monedas de 10 céntimos',
-        resumenEfectivo: { fondo: '50.00', egresos: '5.50', esperado: '44.50' },
+        resumenEfectivo: { fondo: '100.00', egresos: '5.50', esperado: '94.50' },
         revision: expect.objectContaining({ estado: 'CONFORME', puedoRevisar: false }),
       });
       expect(conforme.body.denominaciones).toEqual([
+        { denominacion: '50.00', tipo: 'BILLETE', cantidad: 1, subtotal: '50.00' },
         { denominacion: '20.00', tipo: 'BILLETE', cantidad: 2, subtotal: '40.00' },
         { denominacion: '2.00', tipo: 'MONEDA', cantidad: 2, subtotal: '4.00' },
         { denominacion: '0.10', tipo: 'MONEDA', cantidad: 3, subtotal: '0.30' },

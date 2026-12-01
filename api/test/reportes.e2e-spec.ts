@@ -196,10 +196,10 @@ describe('Reportes y caja (e2e)', () => {
     });
 
     it('el efectivo no se declara dos veces', async () => {
-      expect((await post('/caja/abrir', { monto: 50 })).status).toBe(200);
-      expect((await post('/caja/cerrar', { conteo: conteoDe(50), declarados: [{ metodoPagoId: metodo.EFECTIVO, monto: 50 }] })).status).toBe(400);
+      expect((await post('/caja/abrir', {})).status).toBe(200);
+      expect((await post('/caja/cerrar', { conteo: conteoDe(100), declarados: [{ metodoPagoId: metodo.EFECTIVO, monto: 100 }] })).status).toBe(400);
       expect((await post('/caja/cerrar', { conteo: [{ denominacion: 3, cantidad: 1 }] })).status).toBe(400);
-      expect((await post('/caja/cerrar', { conteo: conteoDe(50) })).status).toBe(200);
+      expect((await post('/caja/cerrar', { conteo: conteoDe(100) })).status).toBe(200);
     });
   });
 });

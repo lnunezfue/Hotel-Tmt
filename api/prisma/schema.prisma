@@ -52,6 +52,7 @@ model caja {
   id          Int           @id @default(autoincrement()) @db.UnsignedInt
   sucursal_id Int           @db.UnsignedInt
   nombre      String        @db.VarChar(60)
+  fondo_fijo  Decimal       @default(100.00) @db.Decimal(10, 2)
   activo      Boolean       @default(true) @db.TinyInt
   sucursal    sucursal      @relation(fields: [sucursal_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "fk_caja_sucursal")
   caja_sesion caja_sesion[]
