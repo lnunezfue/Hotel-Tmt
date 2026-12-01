@@ -81,7 +81,11 @@ function DetalleReserva({ r, onListo }: { r: Reserva; onListo: (msg: string) => 
         ))}
         <div className="flex justify-between font-semibold"><span>Total</span><span className="tabular-nums">{soles(r.total)}</span></div>
         <div className="flex justify-between text-tinta-suave"><span>Adelanto</span><span className="tabular-nums">{soles(r.adelanto)}</span></div>
-        <div className="flex justify-between font-semibold text-acento"><span>Saldo por cobrar</span><span className="tabular-nums">{soles(r.saldo)}</span></div>
+        {abierta ? (
+          <div className="flex justify-between font-semibold text-acento"><span>Saldo por cobrar</span><span className="tabular-nums">{soles(r.saldo)}</span></div>
+        ) : r.estado === 'EN_CURSO' || r.estado === 'FINALIZADA' ? (
+          <div className="mt-1 border-t border-borde pt-1 text-xs text-tinta-suave">{r.estado === 'EN_CURSO' ? 'Desde el check-in, los cobros y comprobantes están en la estadía: «Ver estadía».' : 'Estadía terminada: cobrada en el check-out.'}</div>
+        ) : null}
       </div>
       {Number(r.comision.monto) > 0 && <p className="text-xs text-tinta-suave">Comisión de {r.canal.nombre} ({Number(r.comision.porcentaje)} %): {soles(r.comision.monto)}, fijada al reservar.</p>}
       {r.estado === 'EN_CURSO' && (
