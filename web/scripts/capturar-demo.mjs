@@ -32,6 +32,7 @@ async function sesion(usuario) {
 
 const admin = await sesion('admin');
 const recepcion = await sesion('recepcion1');
+const gerencia = await sesion('gerencia');
 const rutas = {};
 for (const ruta of RUTAS) {
   try {
@@ -48,9 +49,31 @@ rutas['/reservas'] = await admin(`/reservas?desde=${enDias(-1)}&hasta=${enDias(1
 const ocupadas = rutas['/hospedaje/tablero'].pisos.flatMap((p) => p.habitaciones).filter((h) => h.estancia);
 const estancias = [];
 for (const h of ocupadas) estancias.push(await admin(`/estancias/habitacion/${h.id}`));
-const cartera = await admin('/clientes/cartera');
+// La cartera devuelve hasta 50 por consulta: se junta con varias búsquedas para tener a todos los clientes
+const vistos = new Map();
+for (const q of ['', 'a', 'e', 'i', 'o', 'u', 'S.A']) for (const c of await admin(`/clientes/cartera${q ? `?q=${encodeURIComponent(q)}` : ''}`)) vistos.set(c.id, c);
+const cartera = [...vistos.values()];
 const clientes = cartera.map(({ id, documento, nombre, telefono, pais }) => ({ id, documento, nombre, telefono: telefono ?? null, pais }));
 
-const foto = { capturado: new Date().toISOString(), hoy, me: { admin: await admin('/auth/me'), recepcion1: await recepcion('/auth/me') }, rutas, clientes, estancias };
+// Panel gerencial: cada periodo rápido de la pantalla, para todas las sucursales y para cada una
+const primero = `${hoy.slice(0, 8)}01`;
+const finMesAnterior = new Date(Date.parse(`${primero}T00:00:00Z`) - 86_400_000).toISOString().slice(0, 10);
+const periodos = { hoy: [hoy, hoy], 7: [enDias(-6), hoy], 30: [enDias(-29), hoy], mes: [primero, hoy], mesAnterior: [`${finMesAnterior.slice(0, 8)}01`, finMesAnterior] };
+const reportes = {};
+const alcance = (await gerencia(`/reportes/resumen?desde=${hoy}&hasta=${hoy}`)).sucursales;
+for (const suc of ['todas', ...alcance.map((s) => s.id)]) {
+  for (const [p, [d, h]] of Object.entries(periodos)) reportes[`${p}|${suc}`] = await gerencia(`/reportes/resumen?desde=${d}&hasta=${h}&sucursal=${suc}`);
+}
+// Ventas de los últimos 30 días de la sucursal de recepción, el detalle de las de los últimos 3 días y las cajas cerradas
+const ventas = (await admin(`/comprobantes/ventas?desde=${enDias(-29)}&hasta=${hoy}`)).filas;
+const comprobantes = {};
+for (const v of ventas.filter((x) => x.fecha >= enDias(-2))) comprobantes[v.id] = await admin(`/comprobantes/${v.id}`);
+const cierres = await admin('/caja/cierres');
+
+const foto = {
+  capturado: new Date().toISOString(), hoy,
+  me: { admin: await admin('/auth/me'), recepcion1: await recepcion('/auth/me'), gerencia: await gerencia('/auth/me') },
+  rutas, clientes, estancias, reportes, ventas, comprobantes, cierres,
+};
 writeFileSync(SALIDA, `${JSON.stringify(foto, null, 1)}\n`);
-console.log(`Foto guardada en ${SALIDA}: ${estancias.length} estadías, ${clientes.length} clientes, ${rutas['/reservas'].length} reservas.`);
+console.log(`Foto guardada en ${SALIDA}: ${estancias.length} estadías, ${clientes.length} clientes, ${rutas['/reservas'].length} reservas, ${Object.keys(reportes).length} resúmenes, ${ventas.length} ventas.`);

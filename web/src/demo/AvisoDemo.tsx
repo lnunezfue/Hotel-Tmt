@@ -13,6 +13,7 @@ const PASOS: Array<{ id: PasoRecorrido; titulo: string; como: string; ir: string
   { id: 'limpieza', titulo: 'Limpieza de 30 minutos', como: 'La habitación queda «En limpieza» y el tablero cuenta los minutos (la 103 ya pasó los 30). Al terminar: «Marcar disponible».', ir: '/', boton: 'Ir al Tablero' },
   { id: 'reserva', titulo: 'Reserva que no llegó', como: 'Las reservas no piden adelanto y no todas se usan. En «Reservas», abre la de hoy de la 202 y márcala «No se presentó»: la habitación vuelve a venderse.', ir: '/reservas', boton: 'Ir a Reservas' },
   { id: 'cierre', titulo: 'Cerrar la caja', como: 'Al final del turno: cuenta el efectivo; el sistema separa lo cobrado con Culqi y dice si el efectivo cuadra.', ir: '/caja', boton: 'Ir a Caja' },
+  { id: 'gerencia', titulo: 'Ver el resultado como gerencia', como: 'En «Panel gerencial»: ventas, ocupación, tarifa media y RevPAR comparados con el periodo anterior, a qué hora llegan los clientes y el comparativo de las dos sucursales. Exporta a Excel o imprime en PDF.', ir: '/gerencia', boton: 'Ir al Panel gerencial' },
 ];
 
 /** Recorrido guiado de la demostración web: muestra el proceso completo y marca cada paso cuando se hace. */

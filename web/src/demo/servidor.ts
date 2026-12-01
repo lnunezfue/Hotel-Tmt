@@ -12,7 +12,7 @@ import { cabe, distribucionInicial } from '../features/hospedaje/plano';
 import { diasEntre, fechaDe, hoyLima, sumarDias } from '../features/reservas/fechas';
 import foto from './datos.json';
 
-const CLAVE = 'hotel-demo-v4';
+const CLAVE = 'hotel-demo-v5';
 const CLAVE_DEMO = 'Hotel2026!';
 const TRANSICIONES: Record<Estado, Estado[]> = {
   DESOCUPADA: ['RESERVADA', 'OCUPADA', 'MANTENIMIENTO', 'LIMPIEZA'],
@@ -24,7 +24,7 @@ const TRANSICIONES: Record<Estado, Estado[]> = {
 };
 
 /** Pasos del recorrido guiado; el servidor los marca cuando ocurren. */
-export type PasoRecorrido = 'caja' | 'checkin' | 'extension' | 'checkout' | 'limpieza' | 'reserva' | 'cierre';
+export type PasoRecorrido = 'caja' | 'checkin' | 'extension' | 'checkout' | 'limpieza' | 'reserva' | 'cierre' | 'gerencia';
 
 interface EstanciaDemo {
   id: number;
@@ -84,7 +84,17 @@ interface Datos {
   seq: number;
 }
 
-type Foto = typeof foto & { rutas: Record<string, unknown>; estancias: Estancia[] };
+interface VentaFoto { id: number; tipo: string; tipoNombre: string; numero: string; fecha: string; hora: string; cliente: string; documento: string; total: string; estadoSunat: string; metodos: string[]; usuario: string }
+interface CierreFoto { apertura: string; cierre: string; [k: string]: unknown }
+type Foto = typeof foto & {
+  rutas: Record<string, unknown>;
+  estancias: Estancia[];
+  me: Record<string, unknown>;
+  reportes: Record<string, unknown>;
+  ventas: VentaFoto[];
+  comprobantes: Record<string, Comprobante>;
+  cierres: CierreFoto[];
+};
 const F = foto as unknown as Foto;
 const R = <T,>(ruta: string) => F.rutas[ruta] as T;
 const DIA_MS = 86_400_000;
@@ -104,7 +114,7 @@ function inicial(): Datos {
   const pagados = F.estancias.flatMap((e) => e.cuenta.comprobantes);
   const operacionFoto = R<Operacion>('/hospedaje/operacion');
   return {
-    version: 4,
+    version: 5,
     usuario: null,
     operacion: operacionFoto,
     pisos: plano.map((p) => ({ id: p.id, numero: p.numero, nombre: p.nombre, columnas: p.columnas, filas: p.filas, elementos: p.elementos })),
@@ -155,7 +165,7 @@ function cargar(): Datos {
     const t = localStorage.getItem(CLAVE);
     if (t) {
       const d = JSON.parse(t) as Datos;
-      if (d.version === 4) return d;
+      if (d.version === 5) return d;
     }
   } catch {
     // almacenamiento no disponible: la demo funciona en memoria
@@ -188,7 +198,7 @@ const error = (status: number, message: string, codigo?: string): never => {
 const id = () => ++db.seq;
 const tipoDe = (h: Hab) => db.tipos.find((t) => t.id === h.tipoId)!;
 const pisoDe = (pisoId: number) => db.pisos.find((p) => p.id === pisoId)!;
-const usuarioActual = () => (db.usuario === 'recepcion1' ? F.me.recepcion1 : F.me.admin);
+const usuarioActual = () => (F.me[db.usuario ?? 'admin'] ?? F.me.admin) as typeof F.me.admin;
 const metodos = () => R<MetodoPago[]>('/caja/metodos-pago');
 const metodo = (idM: number) => metodos().find((m) => m.id === idM);
 const turnos = () => R<Array<{ id: number; nombre: string; duracion_horas: number }>>('/hospedaje/turnos');
@@ -582,6 +592,93 @@ function accionReserva(r: Reserva, accion: string, b: Record<string, unknown>): 
 const SOLO_SISTEMA = 'En la demostración web esta acción no se guarda. Pruébala en el sistema instalado.';
 
 /** Atiende una petición como lo haría la API. */
+// ── Gerencia y ventas (foto de la API corrida a hoy) ───────────
+
+/** Corre por días todas las fechas AAAA-MM-DD de un objeto de la foto. */
+function correrFechas<T>(v: T, dias: number): T {
+  if (!dias) return v;
+  return JSON.parse(JSON.stringify(v).replace(/"(\d{4}-\d{2}-\d{2})(T[^"]*)?"/g, (_t, f: string, resto?: string) => {
+    if (resto) return `"${new Date(Date.parse(f + resto) + dias * DIA_MS).toISOString()}"`;
+    return `"${sumarDias(f, dias)}"`;
+  })) as T;
+}
+
+/**
+ * Panel gerencial: entre los periodos capturados, el que coincide con las fechas pedidas una vez corrido a hoy
+ * (o sin correr, para meses cerrados). Así, capturado el 30 de noviembre y visto el 1 de diciembre, «Mes anterior»
+ * es noviembre completo y «Este mes» es el día de hoy.
+ */
+function resumenGerencial(q: URLSearchParams) {
+  const desde = q.get('desde') ?? hoyLima();
+  const hasta = q.get('hasta') ?? hoyLima();
+  const suc = q.get('sucursal') ?? 'todas';
+  const corrimiento = diasEntre(F.hoy, hoyLima());
+  type Periodo = { periodo: { desde: string; hasta: string; corte?: string | null } };
+  const capturados = Object.entries(F.reportes).filter(([k]) => k.endsWith(`|${suc}`)).map(([, v]) => v as Periodo);
+  for (const dias of [corrimiento, 0]) {
+    const r = capturados.find((c) => sumarDias(c.periodo.desde, dias) === desde && sumarDias(c.periodo.hasta, dias) === hasta);
+    // Corrida a otro día, la hora de corte de la captura ya no aplica
+    if (r) { const c = correrFechas(r, dias); return { ...c, periodo: { ...c.periodo, corte: dias ? null : c.periodo.corte }, generado: new Date().toISOString() }; }
+  }
+  // Otro rango: el de 30 días más cercano, corrido a hoy
+  const r = (F.reportes[`30|${suc}`] ?? F.reportes['30|todas']) as Periodo | undefined;
+  if (!r) return error(404, 'Periodo no disponible en la demostración');
+  const c = correrFechas(r, corrimiento);
+  return { ...c, periodo: { ...c.periodo, corte: corrimiento ? null : c.periodo.corte }, generado: new Date().toISOString() };
+}
+
+/** Comprobante emitido en la demo, como fila del listado de ventas. */
+const filaVenta = (c: Comprobante): VentaFoto => ({
+  id: c.id, tipo: c.tipo, tipoNombre: c.tipoDescripcion, numero: c.numero, fecha: c.fecha, hora: c.hora.slice(0, 5), cliente: c.cliente.nombre,
+  documento: c.cliente.documento, total: c.total, estadoSunat: c.estadoSunat, metodos: [...new Set(c.pagos.map((x) => x.metodo))], usuario: db.usuario ?? 'admin',
+});
+
+function ventasDemo(q: URLSearchParams) {
+  const dias = diasEntre(F.hoy, hoyLima());
+  const desde = q.get('desde') ?? hoyLima();
+  const hasta = q.get('hasta') ?? hoyLima();
+  if (desde > hasta) return error(400, '«Hasta» no puede ser antes de «desde»');
+  const tipo = q.get('tipo');
+  const estado = q.get('estado');
+  const texto = (q.get('q') ?? '').toLowerCase();
+  const todas = [...db.comprobantes.map(filaVenta), ...correrFechas(F.ventas, dias)];
+  const filas = todas.filter((v) => v.fecha >= desde && v.fecha <= hasta && (!tipo || v.tipo === tipo) && (!estado || v.estadoSunat === estado) && (!texto || `${v.cliente} ${v.documento} ${v.numero}`.toLowerCase().includes(texto)));
+  const validas = filas.filter((v) => v.estadoSunat !== 'ANULADO');
+  const porTipo = new Map<string, { codigo: string; nombre: string; cantidad: number; total: number }>();
+  for (const v of validas) {
+    const t = porTipo.get(v.tipo) ?? { codigo: v.tipo, nombre: v.tipoNombre, cantidad: 0, total: 0 };
+    t.cantidad += 1;
+    t.total += cent(v.total);
+    porTipo.set(v.tipo, t);
+  }
+  return {
+    filas, truncado: false,
+    resumen: {
+      cantidad: validas.length, total: soles(validas.reduce((s, v) => s + cent(v.total), 0)), anulados: filas.length - validas.length,
+      porTipo: [...porTipo.values()].sort((a, b) => b.total - a.total).map((t) => ({ ...t, total: soles(t.total) })),
+    },
+  };
+}
+
+/** Un comprobante histórico: el capturado si es de los últimos días, si no se arma con los datos del listado. */
+function comprobanteFoto(idComp: number): Comprobante {
+  const dias = diasEntre(F.hoy, hoyLima());
+  const capturado = F.comprobantes[String(idComp)];
+  if (capturado) return correrFechas(capturado, dias);
+  const v = correrFechas(F.ventas.find((x) => x.id === idComp), dias);
+  if (!v) return error(404, 'El comprobante no existe');
+  const empresa = R<{ ruc: string; razon_social: string; nombre_comercial: string | null }>('/organizacion/empresa');
+  const gravada = Math.round(cent(v.total) / 1.18);
+  return {
+    id: v.id, tipo: v.tipo, tipoDescripcion: v.tipoNombre, numero: v.numero, fecha: v.fecha, hora: `${v.hora}:00`,
+    emisor: { ruc: empresa.ruc, razonSocial: empresa.razon_social, nombreComercial: empresa.nombre_comercial, direccion: 'Av. Bolognesi 123, Tacna', sucursal: 'Hotel Centro' },
+    cliente: { tipoDoc: v.documento.length === 11 ? '6' : '1', documento: v.documento, nombre: v.cliente, direccion: null },
+    lineas: [{ item: 1, descripcion: 'Hospedaje', cantidad: 1, precio: v.total, total: v.total }],
+    gravada: soles(gravada), igv: soles(cent(v.total) - gravada), descuento: '0.00', descuentoMotivo: null, total: v.total, letras: letras(v.total),
+    pagos: v.metodos.map((x) => ({ metodo: x, monto: v.total, referencia: null })), estadoSunat: v.estadoSunat, reserva: null, cajero: v.usuario,
+  } as Comprobante;
+}
+
 export async function responder<T>(rutaCompleta: string, init: RequestInit): Promise<T> {
   await new Promise((r) => setTimeout(r, 120)); // que se note como una petición
   const metodoHttp = (init.method ?? 'GET').toUpperCase();
@@ -596,7 +693,7 @@ export async function responder<T>(rutaCompleta: string, init: RequestInit): Pro
 
   // Sesión
   if (ruta === '/auth/login' && metodoHttp === 'POST') {
-    if (!['admin', 'recepcion1'].includes(String(b.username)) || b.password !== CLAVE_DEMO) return error(401, 'Usuario o contraseña incorrectos. En la demo: admin o recepcion1 · Hotel2026!');
+    if (!(String(b.username) in F.me) || b.password !== CLAVE_DEMO) return error(401, 'Usuario o contraseña incorrectos. En la demo: gerencia, admin o recepcion1 · Hotel2026!');
     db.usuario = String(b.username);
     return salida(usuarioActual());
   }
@@ -668,11 +765,20 @@ export async function responder<T>(rutaCompleta: string, init: RequestInit): Pro
     if (porHab) return salida(vistaEstancia(db.habs.find((h) => h.id === Number(porHab[1])) ?? error(404, 'La habitación no existe')));
     const est = m(/^\/estancias\/(\d+)$/);
     if (est) return salida(vistaEstancia(habDeEstancia(Number(est[1]))));
+    if (ruta === '/reportes/resumen') {
+      marcar('gerencia');
+      return salida(resumenGerencial(q));
+    }
+    if (ruta === '/comprobantes/ventas') return salida(ventasDemo(q));
+    if (ruta === '/caja/cierres') {
+      const ms = Date.now() - Date.parse(F.capturado);
+      return salida(F.cierres.map((c) => ({ ...c, apertura: new Date(Date.parse(c.apertura) + ms).toISOString(), cierre: new Date(Date.parse(c.cierre) + ms).toISOString() })));
+    }
     if (ruta === '/comprobantes') {
       return salida(db.comprobantes.filter((c) => c.fecha === hoyLima()).map((c) => ({ id: c.id, tipo: c.tipo, numero: c.numero, cliente: c.cliente.nombre, total: c.total, estadoSunat: c.estadoSunat, hora: c.hora.slice(0, 5) })));
     }
     const comp = m(/^\/comprobantes\/(\d+)$/);
-    if (comp) return salida(db.comprobantes.find((c) => c.id === Number(comp[1])) ?? error(404, 'El comprobante no existe'));
+    if (comp) return salida(db.comprobantes.find((c) => c.id === Number(comp[1])) ?? comprobanteFoto(Number(comp[1])));
     if (ruta in F.rutas) return salida(F.rutas[ruta]);
     return error(404, 'No disponible en la demostración');
   }
