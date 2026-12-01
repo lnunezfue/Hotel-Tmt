@@ -76,7 +76,7 @@ web/
   src/lib/api/        Cliente HTTP tipado y tipos compartidos
 ```
 
-## Avance (semana 4 · al 26 de noviembre)
+## Avance (semana 5 · al 30 de noviembre)
 
 | Sprint (DT-001) | Alcance | Estado |
 |---|---|---|
@@ -91,13 +91,23 @@ web/
 | S-06/S-07 Complementos de la estadía | Extensión por turnos al precio pactado y traslado a otra habitación con motivo (la que se deja pasa a limpieza). La cuenta cobra los turnos consumidos si se sale pasados 30 min de la salida prevista. Destino y motivo del viaje en el check-in y pantalla *Libro de huéspedes*. Cancelar y «no se presentó» guardan motivo y responsable. Pantalla *Clientes* con ficha editable (el documento no cambia si ya tiene historia) y permiso `cliente.gestionar` para caja. Reservas y walk-in se cruzan contra estadías y reservas con la habitación bloqueada; un huésped no se aloja dos veces y una empresa no se aloja. Turnos de cualquier duración | **Completo** (spec `2026-11-25-estadia-complementos-design.md`) |
 | S-07 Series, totales y descuento global | Pantalla *Series de comprobantes*: series por sucursal con el prefijo de SUNAT (F, B, I; F/B en notas), número inicial para continuar otro sistema, activar o desactivar sin dejar un tipo de venta sin serie. Series asignadas a usuarios: cada caja numera con la suya; quien no tiene una usa una compartida. Check-out con descuento global en soles o % (motivo y permiso `descuento.aplicar`), restado de la base y del IGV sin tocar las líneas; boleta a nombre de otra persona y boleta de más de S/ 700 solo con comprador identificado. Estructura del comprobante para el proveedor (`GET /comprobantes/:id/estructura`) verificada. Correlativo probado con 20 emisiones simultáneas sin saltos | **Completo** (spec `2026-11-25-s07-comprobantes-design.md`) |
 | Operación real del hotel | Con el plano y la información del cuartelero: *Hotel Centro* del seed es el local real de 2 niveles (13 matrimoniales y 1 doble). Pestaña *Operación* por sucursal: cobro al ingreso, venta de consumos, minutos de limpieza, salida de la noche (9:00), turno sugerido (4 h) y hora máxima de salida según la hora del check-in (madrugada → 12:00, mañana → 18:00, tarde y noche → 6:00 del día siguiente). El check-in cobra por adelantado (efectivo, Culqi u otros) y muestra a qué hora sale; no vende horas que pasen la hora máxima; la extensión cobra la diferencia; el check-out de una cuenta pagada solo cierra. El tablero cuenta el tiempo de limpieza y avisa las demoradas. Reservas sin adelanto: el tiempo corre desde que llegan | **Completo** (spec `2026-11-26-operacion-real-design.md`; reglas a confirmar con el hotel) |
+| Gerencia (adelanto de F5) | **Panel gerencial**: ventas, ocupación por horas, tarifa media, RevPAR, rotación y estadía promedio, comparados con el periodo anterior (cortado a la misma hora si incluye hoy); ventas por día, llegadas por hora, turnos, métodos de pago, canales, tipos de habitación, comprobantes por estado SUNAT y comparativo de sucursales; exporta a Excel (CSV) e imprime. **Ventas y comprobantes** por periodo, tipo, estado SUNAT y búsqueda, con reimpresión. **Liquidación de cajas** por turno. **Reservas · Día por horas**. Ingreso rediseñado. Rol y usuario `gerencia`; 60 días de historia de ejemplo | **Completo** (spec `2026-11-30-panel-gerencial-design.md`; los doce reportes completos siguen en F5) |
 | F3 Facturación (S-08 en adelante) | Puerto del proveedor y adaptador simulado; envío a SUNAT, notas de crédito y débito, resumen diario y baja | **Pendiente** |
 
 Requerimientos cubiertos o iniciados: RF-SEG-01 a 05; RF-RES-01 a 18; RNF-12, 13, 14, 15, 16, 19 (bloqueo de serie ya en BD), 27, 30, 32, 34.
 
-Pruebas: 222 unitarias de API, 121 de integración contra MySQL y Redis reales (`pnpm --filter api test:e2e`, con `pnpm infra:up` antes) y 64 del cliente.
+Pruebas: 229 unitarias de API, 126 de integración contra MySQL y Redis reales (`pnpm --filter api test:e2e`, con `pnpm infra:up` antes) y 65 del cliente.
 
-**Demostración web** (sin instalar nada, publicada en https://lnunezfue.github.io/Hotel-Tmt/ desde la rama `gh-pages`): `pnpm --filter web build:demo` genera en `web/dist-demo` el cliente con una API simulada en el navegador, cargada con una foto del seed. Entra con `admin` o `recepcion1` (`Hotel2026!`); los cambios quedan solo en ese navegador y *Reiniciar demo* vuelve al inicio. El build normal no la incluye. Trae un **recorrido guiado** de 7 pasos con el día de recepción del hotel real: abrir caja → check-in por horas con pago adelantado (efectivo o Culqi) → extender y cobrar la diferencia → check-out sin cobro → limpieza de 30 min → reserva que no llegó → cierre de caja. La foto se vuelve a tomar con `node web/scripts/capturar-demo.mjs` (API en marcha y base recién sembrada).
+**Demostración web** (sin instalar nada, publicada en https://lnunezfue.github.io/Hotel-Tmt/ desde la rama `gh-pages`): `pnpm --filter web build:demo` genera en `web/dist-demo` el cliente con una API simulada en el navegador, cargada con una foto del seed. La pantalla de ingreso tiene accesos de un clic como **Gerencia**, **Administración** o **Recepción** (`gerencia`, `admin`, `recepcion1` · `Hotel2026!`); los cambios quedan solo en ese navegador y *Reiniciar demo* vuelve al inicio. El build normal no la incluye. Trae un **recorrido guiado** de 8 pasos con el día del hotel real: abrir caja → check-in por horas con pago adelantado (efectivo o Culqi) → extender y cobrar la diferencia → check-out sin cobro → limpieza de 30 min → reserva que no llegó → cierre de caja → ver el resultado en el panel gerencial. La foto se vuelve a tomar con `node web/scripts/capturar-demo.mjs` (API en marcha y base recién sembrada).
+
+### Qué mostrar a gerencia
+
+1. **Ingreso → Gerencia**: entra directo al panel. «30 días»: ventas, ocupación, tarifa media y RevPAR con su variación; ventas por día y a qué hora llegan.
+2. Cambiar a **Hostal Alto Tacna** o **Todas**: el comparativo de sucursales.
+3. **Exportar Excel** e **Imprimir / PDF**.
+4. **Ventas y comprobantes**: filtrar por periodo o tipo, abrir y reimprimir una boleta.
+5. Cerrar sesión → **Recepción**: el día por horas en Reservas, el check-in con cobro y el tablero (recorrido guiado).
+6. **Administración → Caja**: los cierres recientes y si cuadraron.
 
 ### Qué mostrar de la operación real
 
