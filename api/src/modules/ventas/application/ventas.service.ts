@@ -3,14 +3,8 @@ import { Prisma } from '@prisma/client';
 import { UsuarioSesion } from '../../../common/usuario-actual.decorator';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { AuditoriaService } from '../../auditoria/application/auditoria.service';
-import { CajaService } from '../../caja/application/caja.service';
-import { SeriesService } from '../../facturacion/application/series.service';
-import { crearComprobante, numeroComprobante, TipoEmitible } from '../../estancias/application/emision';
-import { aCentimos, aSoles, ReglaCobroError, repartirPagos, totalesComprobante, validarReceptorBoleta } from '../../estancias/domain/cobro';
+import { aCentimos, aSoles, ReglaCobroError } from '../../estancias/domain/cobro';
 import { armarLineas, codigoProducto, normalizarNombre, ReglaVentaError, validarPrecio } from '../domain/venta';
-
-/** Documento del comprador anónimo de una boleta menor (catálogo 06 de SUNAT, código 0). */
-const VARIOS = { numero: '00000000', nombre: 'CLIENTES VARIOS' };
 
 function traducir(e: unknown): never {
   if (e instanceof ReglaVentaError || e instanceof ReglaCobroError) throw new BadRequestException(e.message);
@@ -28,14 +22,12 @@ const vistaProducto = (p: { id: number; codigo: string; nombre: string; categori
   activo: p.activo,
 });
 
-/** Catálogo de productos y venta directa de la tiendita (observaciones de gerencia D5–D7). */
+/** Catálogo de productos y tiendita de las habitaciones (observaciones de gerencia D5–D6). */
 @Injectable()
 export class VentasService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly auditoria: AuditoriaService,
-    private readonly caja: CajaService,
-    private readonly series: SeriesService,
   ) {}
 
   // ── Catálogo ──────────────────────────────────────────────────
@@ -118,74 +110,31 @@ export class VentasService {
     }
   }
 
-  // ── Venta directa ─────────────────────────────────────────────
+  // ── Tiendita de la habitación ─────────────────────────────────
 
-  /** El comprador anónimo de la empresa; se crea la primera vez que se usa. */
-  private async clientesVarios(tx: Prisma.TransactionClient, empresaId: number) {
-    const tdi = await tx.tipo_documento_identidad.findFirstOrThrow({ where: { codigo_sunat: '0' } });
-    const existente = await tx.cliente.findFirst({ where: { empresa_id: empresaId, tipo_documento_id: tdi.id, numero_documento: VARIOS.numero }, include: { tipo_documento: true } });
-    if (existente) return existente;
-    return tx.cliente.create({ data: { empresa_id: empresaId, tipo_documento_id: tdi.id, numero_documento: VARIOS.numero, razon_social: VARIOS.nombre }, include: { tipo_documento: true } });
-  }
-
-  async vender(
-    actor: UsuarioSesion,
-    d: {
-      tipoComprobante: TipoEmitible;
-      clienteId?: number;
-      serieId?: number;
-      lineas: Array<{ productoId: number; cantidad: number }>;
-      pagos: Array<{ metodoPagoId: number; monto: number; referencia?: string | null }>;
-    },
-  ) {
-    const ahora = new Date();
+  /**
+   * Consumos de la tiendita para una habitación ocupada (observaciones de gerencia D6, corregido el 30/11: la tiendita es
+   * para las habitaciones). Todos los productos en una transacción, al precio del catálogo; se cobran con la estadía.
+   */
+  async cargarConsumos(actor: UsuarioSesion, estanciaId: number, pedido: Array<{ productoId: number; cantidad: number }>) {
+    const e = await this.prisma.estancia.findFirst({ where: { id: BigInt(estanciaId), sucursal_id: actor.sucursalId }, include: { habitacion: { select: { numero: true } } } });
+    if (!e) throw new NotFoundException('La estadía no existe en tu sucursal');
+    if (e.estado !== 'ACTIVA') throw new ConflictException('La estadía ya terminó');
     try {
-      const productos = await this.prisma.producto.findMany({ where: { empresa_id: actor.empresaId, es_hospedaje: false, id: { in: d.lineas.map((l) => l.productoId) } } });
-      const lineas = armarLineas(d.lineas, productos.map((p) => ({ id: p.id, nombre: p.nombre, precio: p.precio_venta.toFixed(2), activo: p.activo })));
-      const totales = totalesComprobante(lineas);
-      const metodos = await this.prisma.metodo_pago.findMany({ where: { activo: true } });
-      const reparto = repartirPagos(aCentimos(totales.total), d.pagos.map((p) => {
-        const m = metodos.find((x) => x.id === p.metodoPagoId);
-        if (!m) throw new ReglaVentaError('Método de pago no válido');
-        return { metodo: m.codigo, esEfectivo: m.es_efectivo, monto: p.monto, referencia: p.referencia ?? null };
-      }));
-
-      const comp = await this.prisma.$transaction(async (tx) => {
-        const sesion = await this.caja.exigirSesion(tx, actor.sucursalId);
-        const cliente = d.clienteId
-          ? await tx.cliente.findFirst({ where: { id: d.clienteId, empresa_id: actor.empresaId }, include: { tipo_documento: true } })
-          : await this.clientesVarios(tx, actor.empresaId);
-        if (!cliente) throw new BadRequestException('El cliente no existe');
-        if (d.tipoComprobante === 'FACTURA' && cliente.tipo_documento.abreviatura !== 'RUC') throw new BadRequestException('La factura requiere un cliente con RUC');
-        if (d.tipoComprobante === 'BOLETA') validarReceptorBoleta(aCentimos(totales.total), cliente.tipo_documento.codigo_sunat);
-        const comprobante = await crearComprobante(tx, this.series, {
-          sucursalId: actor.sucursalId, usuarioId: actor.sub, tipo: d.tipoComprobante, serieId: d.serieId, cliente, lineas, totales, cajaSesionId: sesion.id, ahora,
-        });
-        for (const p of reparto.registrados) {
-          const m = metodos.find((x) => x.codigo === p.metodo)!;
-          const pago = await tx.comprobante_pago.create({ data: { comprobante_id: comprobante.id, metodo_pago_id: m.id, monto: new Prisma.Decimal(p.monto.toFixed(2)), referencia: p.referencia ?? null } });
-          await this.caja.registrar(tx, {
-            sesionId: sesion.id, concepto: 'VENTA', metodoPagoId: m.id, monto: p.monto.toFixed(2), usuarioId: actor.sub, comprobantePagoId: pago.id,
-            descripcion: `${numeroComprobante(comprobante)} · Tiendita`,
+      const productos = await this.prisma.producto.findMany({ where: { empresa_id: actor.empresaId, es_hospedaje: false, id: { in: pedido.map((l) => l.productoId) } } });
+      const lineas = armarLineas(pedido, productos.map((p) => ({ id: p.id, nombre: p.nombre, precio: p.precio_venta.toFixed(2), activo: p.activo })));
+      await this.prisma.$transaction(async (tx) => {
+        for (const l of lineas) {
+          const c = await tx.estancia_cargo.create({
+            data: { estancia_id: e.id, producto_id: l.productoId ?? null, descripcion: l.descripcion, cantidad: new Prisma.Decimal(l.cantidad), precio_unitario: new Prisma.Decimal(l.precioUnitario), usuario_id: actor.sub },
           });
+          await this.auditoria.registrar(tx, { accion: 'estancia.cargo', tabla: 'estancia_cargo', registroId: c.id, despues: { habitacion: e.habitacion.numero, descripcion: l.descripcion, cantidad: l.cantidad, precio: l.precioUnitario, origen: 'tiendita' } });
         }
-        await this.auditoria.registrar(tx, {
-          accion: 'venta.directa',
-          tabla: 'comprobante',
-          registroId: comprobante.id,
-          despues: {
-            comprobante: numeroComprobante(comprobante),
-            total: totales.total,
-            lineas: lineas.map((l) => ({ producto: l.descripcion, cantidad: l.cantidad, total: l.total })),
-            pagos: reparto.registrados,
-            vuelto: aSoles(reparto.vuelto),
-          },
-        });
-        return comprobante;
       });
-      return { comprobanteId: Number(comp.id), comprobante: numeroComprobante(comp), total: totales.total, vuelto: aSoles(reparto.vuelto) };
-    } catch (e) {
-      traducir(e);
+      const total = lineas.reduce((a, l) => a + aCentimos(l.total), 0);
+      return { habitacion: e.habitacion.numero, productos: lineas.length, total: aSoles(total) };
+    } catch (err) {
+      traducir(err);
     }
   }
 }

@@ -25,13 +25,13 @@ al huésped no le gustó la habitación (con autorización).
   (agua, gaseosa, cerveza, jugo, energizante, papas, galletas, chocolate, caramelos, cepillo y pasta, jabón, máquina de
   afeitar, toalla higiénica, desayuno, lavandería, cochera). Pantalla *Configuración → Productos*: crear, cambiar
   nombre, precio y categoría, activar o desactivar. Permiso `config.empresa`. Sin control de stock (llega con inventario).
-- **D6 Tiendita en el tablero.** Botón «Tiendita» en el encabezado: se eligen productos y cantidades y se decide:
-  - **Cargar a una habitación ocupada**: se suma a la cuenta y se cobra con la estadía (como hoy dentro de la cuenta).
-  - **Cobrar ahora (venta directa)**: boleta o nota interna al momento, con caja abierta. Sin comprador, la boleta sale a
-    «CLIENTES VARIOS» (documento SUNAT 0), salvo que pase de S/ 700, donde se exige el documento (regla existente).
-- **D7** La venta directa usa la misma emisión que el check-out (serie del usuario, correlativo con bloqueo, IGV
-  incluido por línea, pagos con vuelto, movimiento de caja `VENTA`). El comprobante no tiene estadía: en los reportes
-  de ventas aparece con el canal «Mostrador».
+- **D6 Tiendita de las habitaciones** (corregido el 30/11: la tiendita es para cada habitación, no se vende en mostrador).
+  Desde el botón «Tiendita» del tablero (se elige la habitación ocupada) o desde el panel de una habitación ocupada (ya
+  elegida), se marcan productos y cantidades y se cargan a la cuenta de esa estadía en una sola operación
+  (`POST /estancias/:id/consumos`, permiso `estancia.checkout`, al precio del catálogo). Se cobran con la estadía:
+  en «Cobrar» o en el check-out, con el comprobante que corresponda.
+- **D7** Se descarta la venta directa sin habitación. La emisión del comprobante del check-out queda en
+  `estancias/application/emision.ts`.
 
 ## 4. Liquidación de caja formal
 

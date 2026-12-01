@@ -6,7 +6,7 @@ const catalogo = [
   { id: 3, nombre: 'Retirado', precio: '5.00', activo: false },
 ];
 
-describe('Venta directa', () => {
+describe('Consumos de la tiendita', () => {
   it('junta cantidades del mismo producto y usa el precio del catálogo', () => {
     expect(armarLineas([{ productoId: 1, cantidad: 2 }, { productoId: 2, cantidad: 1 }, { productoId: 1, cantidad: 1 }], catalogo)).toEqual([
       { tipo: 'CARGO', descripcion: 'Agua mineral', cantidad: 3, precioUnitario: '3.00', total: '9.00', productoId: 1 },

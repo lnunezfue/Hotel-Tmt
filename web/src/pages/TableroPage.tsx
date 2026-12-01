@@ -106,7 +106,7 @@ function LeyendaPiso({ nombre, habitaciones }: { nombre: string; habitaciones: H
   );
 }
 
-function PanelHabitacion({ h, onCerrar }: { h: HabitacionTablero; onCerrar: () => void }) {
+function PanelHabitacion({ h, onCerrar, onTiendita }: { h: HabitacionTablero; onCerrar: () => void; onTiendita: (estanciaId: number) => void }) {
   const qc = useQueryClient();
   const { data: sesion } = useSesion();
   const [motivo, setMotivo] = useState('');
@@ -173,6 +173,9 @@ function PanelHabitacion({ h, onCerrar }: { h: HabitacionTablero; onCerrar: () =
           {h.estado === 'OCUPADA' && puede(sesion, 'estancia.checkout') && (
             <Button variante="primario" onClick={() => setCajon('estancia')}>Ver estadía: cobro y check-out</Button>
           )}
+          {h.estado === 'OCUPADA' && h.estancia && puede(sesion, 'estancia.checkout') && (
+            <Button onClick={() => onTiendita(h.estancia!.id)}>Tiendita: bebidas, snacks y más</Button>
+          )}
           {['DESOCUPADA', 'RESERVADA', 'CONFIRMADA'].includes(h.estado) && puede(sesion, 'estancia.checkin') && (
             <Button onClick={() => setCajon('checkin')}>Check-in directo (sin reserva)</Button>
           )}
@@ -207,7 +210,8 @@ function PanelHabitacion({ h, onCerrar }: { h: HabitacionTablero; onCerrar: () =
 export function TableroPage() {
   const [filtro, setFiltro] = useState<Estado | null>(null);
   const [selId, setSelId] = useState<number | null>(null);
-  const [tiendita, setTiendita] = useState(false);
+  /** Tiendita abierta; con la estadía de la habitación desde la que se abrió. */
+  const [tiendita, setTiendita] = useState<null | { estanciaId?: number }>(null);
   const { data: sesion } = useSesion();
   const { data, isLoading, error, dataUpdatedAt } = useQuery({
     queryKey: ['tablero'],
@@ -231,8 +235,8 @@ export function TableroPage() {
           <h1 className="text-2xl font-bold">Tablero de habitaciones</h1>
         </div>
         <div className="flex flex-wrap items-center gap-4">
-        {(puede(sesion, 'comprobante.emitir') || puede(sesion, 'estancia.checkout')) && (
-          <Button variante="primario" className="h-11 px-5" onClick={() => setTiendita(true)}>
+        {puede(sesion, 'estancia.checkout') && (
+          <Button variante="primario" className="h-11 px-5" onClick={() => setTiendita({})}>
             <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 9l1.5-5h15L21 9M3 9h18M3 9v11h18V9M9 20v-6h6v6" /></svg>
             Tiendita
           </Button>
@@ -286,11 +290,13 @@ export function TableroPage() {
             );
           })}
         </div>
-        {sel && <PanelHabitacion key={sel.id} h={sel} onCerrar={() => setSelId(null)} />}
+        {sel && <PanelHabitacion key={sel.id} h={sel} onCerrar={() => setSelId(null)} onTiendita={(estanciaId) => setTiendita({ estanciaId })} />}
       </div>
       <PanelTiendita
-        abierto={tiendita}
-        onCerrar={() => setTiendita(false)}
+        key={tiendita?.estanciaId ?? 'tablero'}
+        abierto={tiendita !== null}
+        estanciaInicial={tiendita?.estanciaId}
+        onCerrar={() => setTiendita(null)}
         ocupadas={todas.filter((h) => h.estancia).map((h) => ({ estanciaId: h.estancia!.id, numero: h.numero, huesped: h.estancia!.huesped }))}
       />
     </div>

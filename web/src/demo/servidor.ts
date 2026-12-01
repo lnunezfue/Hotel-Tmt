@@ -693,41 +693,21 @@ function reabrirSalida(idE: number, b: Record<string, unknown>) {
   return vistaEstancia(h);
 }
 
-// ── Tiendita (venta directa) ────────────────────────────────────
+// ── Tiendita de la habitación ───────────────────────────────────
 
-function venderTienda(b: Record<string, unknown>) {
+/** Consumos de la tiendita cargados a una habitación ocupada; se cobran con la estadía (como la API). */
+function cargarConsumos(h: Hab, b: Record<string, unknown>) {
   const productos = R<Producto[]>('/productos');
   const pedidas = (b.lineas as Array<{ productoId: number; cantidad: number }>) ?? [];
   if (!pedidas.length) return error(400, 'Agrega al menos un producto');
-  const lineas = pedidas.map((l, i) => {
+  let total = 0;
+  for (const l of pedidas) {
     const p = productos.find((x) => x.id === l.productoId) ?? error(400, 'El producto no existe');
-    return { item: i + 1, descripcion: p.nombre, cantidad: l.cantidad, precio: Number(p.precio).toFixed(2), total: soles(Math.round(cent(p.precio) * l.cantidad)) };
-  });
-  const total = lineas.reduce((a, l) => a + cent(l.total), 0);
-  const pagos = (b.pagos as Array<{ metodoPagoId: number; monto: number; referencia?: string | null }>) ?? [];
-  const entregado = pagos.reduce((a, p) => a + cent(p.monto), 0);
-  if (pagos.some((p) => !metodo(p.metodoPagoId)?.es_efectivo) && entregado > total) return error(400, 'Con tarjeta, Yape o transferencia no hay vuelto');
-  if (entregado < total) return error(400, `Falta cobrar S/ ${soles(total - entregado)}`);
-  if (!db.caja) return error(409, 'La caja está cerrada. Ábrela en «Caja» para registrar cobros.', 'CAJA_CERRADA');
-  const tipo = (b.tipoComprobante as Comprobante['tipo']) ?? 'BOLETA';
-  const serie = tipo === 'INTERNO' ? 'I001' : 'B001';
-  db.correlativos[serie] = (db.correlativos[serie] ?? 0) + 1;
-  const numero = `${serie}-${String(db.correlativos[serie]).padStart(8, '0')}`;
-  const lima = new Date(Date.now() - 5 * 3_600_000).toISOString();
-  const gravada = Math.round(total / 1.18);
-  const empresa = R<{ ruc: string; razon_social: string; nombre_comercial: string | null }>('/organizacion/empresa');
-  const comp: Comprobante = {
-    id: id(), tipo, tipoDescripcion: tipo, numero, fecha: lima.slice(0, 10), hora: lima.slice(11, 19),
-    emisor: { ruc: empresa.ruc, razonSocial: empresa.razon_social, nombreComercial: empresa.nombre_comercial, direccion: 'Av. Bolognesi 123, Tacna', sucursal: 'Hotel Centro' },
-    cliente: { tipoDoc: '0', documento: '-', nombre: 'CLIENTES VARIOS', direccion: null },
-    lineas, gravada: soles(gravada), igv: soles(total - gravada), descuento: '0.00', descuentoMotivo: null, total: soles(total), letras: letras(soles(total)),
-    pagos: pagos.map((p) => ({ metodo: metodo(p.metodoPagoId)!.descripcion, monto: metodo(p.metodoPagoId)!.es_efectivo ? soles(cent(p.monto) - (entregado - total)) : soles(cent(p.monto)), referencia: p.referencia ?? null })),
-    estadoSunat: tipo === 'INTERNO' ? 'NO_APLICA' : 'PENDIENTE', reserva: null, cajero: usuarioActual().nombre as string,
-  };
-  db.comprobantes.unshift(comp);
-  db.caja.comprobantes?.push(comp.id);
-  for (const p of comp.pagos) movimientoCaja('VENTA', metodos().find((m) => m.descripcion === p.metodo)!.id, p.monto, `${numero} · tiendita`);
-  return { comprobanteId: comp.id, comprobante: numero, total: soles(total), vuelto: soles(entregado - total) };
+    const t = Math.round(cent(p.precio) * l.cantidad);
+    total += t;
+    h.estancia!.cargos.push({ id: id(), descripcion: p.nombre, cantidad: l.cantidad, precio: Number(p.precio).toFixed(2), total: soles(t), fecha: new Date().toISOString() });
+  }
+  return { habitacion: h.numero, productos: pedidas.length, total: soles(total) };
 }
 
 // ── Turnos de caja y liquidaciones ──────────────────────────────
@@ -1160,7 +1140,8 @@ export async function responder<T>(rutaCompleta: string, init: RequestInit): Pro
   if (anularIng) return salida(anularIngreso(habDeEstancia(Number(anularIng[1])), b));
   const reabrir = m(/^\/estancias\/(\d+)\/reabrir$/);
   if (reabrir) return salida(reabrirSalida(Number(reabrir[1]), b));
-  if (ruta === '/ventas' && metodoHttp === 'POST') return salida(venderTienda(b));
+  const consumos = m(/^\/estancias\/(\d+)\/consumos$/);
+  if (consumos) return salida(cargarConsumos(habDeEstancia(Number(consumos[1])), b));
   const revision = m(/^\/caja\/sesiones\/(\d+)\/revision$/);
   if (revision && metodoHttp === 'PATCH') {
     if (!tienePermiso('caja.supervisar')) return error(403, 'No tienes permiso para esta acción');

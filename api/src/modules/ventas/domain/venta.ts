@@ -1,5 +1,5 @@
 /**
- * Venta directa de la tiendita (observaciones de gerencia D6–D7) y catálogo de productos (D5). Lógica pura; importes en
+ * Consumos de la tiendita para las habitaciones (observaciones de gerencia D6) y catálogo de productos (D5). Lógica pura; importes en
  * céntimos donde se suman.
  */
 import { aCentimos, aSoles, LineaCuenta } from '../../estancias/domain/cobro';
