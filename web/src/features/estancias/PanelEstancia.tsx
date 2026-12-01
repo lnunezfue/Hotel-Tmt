@@ -298,9 +298,86 @@ function ExtenderOTrasladar({ e, onCambio }: { e: Estancia; onCambio: () => void
   );
 }
 
+// ── Anular el check-in (pendiente de gerencia 29/11) ────────────
+
+const MINUTOS_PARA_ANULAR = 60;
+const MOTIVOS_ANULAR = ['No le gustó la habitación', 'Se registró por error', 'El huésped cambió de planes'];
+interface Anulacion { anulada: boolean; autorizadoPor: string; comprobantes: string[]; devuelto: string }
+
+/**
+ * El huésped entra, ve la habitación y no se queda: dentro de la primera hora y sin consumos se anula el check-in,
+ * se devuelve lo cobrado y el comprobante queda anulado. Sin el permiso «estancia.anular» autoriza un supervisor con su clave.
+ */
+function AnularIngreso({ e, onAnulada }: { e: Estancia; onAnulada: (a: Anulacion) => void }) {
+  const { data: sesion } = useSesion();
+  const refrescar = useRefrescarHotel();
+  const [abierto, setAbierto] = useState(false);
+  const [motivo, setMotivo] = useState('');
+  const [usuario, setUsuario] = useState('');
+  const [clave, setClave] = useState('');
+  const [, setTic] = useState(0);
+  useEffect(() => {
+    const t = setInterval(() => setTic((n) => n + 1), 30_000);
+    return () => clearInterval(t);
+  }, []);
+  const propio = puede(sesion, 'estancia.anular');
+  const anular = useMutation({
+    mutationFn: () => api<Anulacion>(`/estancias/${e.id}/anular`, json('POST', { motivo: motivo.trim(), autorizacion: propio ? null : { usuario: usuario.trim(), clave } })),
+    onSuccess: (r) => { refrescar(); onAnulada(r); },
+  });
+  const restan = MINUTOS_PARA_ANULAR - Math.floor((Date.now() - Date.parse(e.checkin)) / 60_000);
+  if (restan <= 0 || e.cargos.length > 0 || !(propio || puede(sesion, 'estancia.checkin'))) return null;
+  const cobrado = cent(e.cuenta.cobrado);
+
+  if (!abierto) {
+    return (
+      <button className="self-start text-sm text-tinta-suave underline-offset-2 hover:text-ocupada hover:underline" onClick={() => setAbierto(true)}>
+        ¿No se queda? Anular el check-in (quedan {restan} min)
+      </button>
+    );
+  }
+  return (
+    <div className="flex flex-col gap-3 rounded-lg border border-ocupada/40 bg-ocupada/5 p-3 text-sm">
+      <div className="flex items-center justify-between">
+        <span className="font-semibold">Anular el check-in de la {e.habitacion.numero}</span>
+        <button className="text-xs text-tinta-suave hover:text-tinta" onClick={() => setAbierto(false)}>Volver</button>
+      </div>
+      <ul className="flex flex-col gap-0.5 text-xs text-tinta-suave">
+        <li>• {cobrado > 0 ? <>Se devuelven <b className="text-tinta">{soles(e.cuenta.cobrado)}</b> desde la caja y se anula {e.cuenta.comprobantes.map((c) => c.numero).join(', ')}.</> : 'No hay nada cobrado: no se devuelve dinero.'}</li>
+        <li>• La habitación pasa a limpieza{e.reserva ? ` y la reserva ${e.reserva} queda cancelada` : ''}.</li>
+        <li>• Queda en la auditoría con el motivo y quién autorizó.</li>
+      </ul>
+      <div className="flex flex-wrap gap-1">
+        {MOTIVOS_ANULAR.map((m) => (
+          <button key={m} onClick={() => setMotivo(m)} className={clsx('rounded-md border px-2 py-1 text-xs', motivo === m ? 'border-ocupada bg-white font-semibold text-ocupada' : 'border-borde bg-white')}>{m}</button>
+        ))}
+      </div>
+      <Entrada value={motivo} maxLength={250} onChange={(ev) => setMotivo(ev.target.value)} placeholder="Motivo (10 caracteres o más)" aria-label="Motivo de la anulación" />
+      {!propio && (
+        <div className="flex flex-col gap-2 rounded-md bg-white p-2">
+          <span className="text-xs font-medium">Autoriza un supervisor (administración)</span>
+          <div className="grid grid-cols-2 gap-2">
+            <Entrada value={usuario} onChange={(ev) => setUsuario(ev.target.value)} placeholder="Usuario" aria-label="Usuario del supervisor" autoComplete="off" />
+            <Entrada type="password" value={clave} onChange={(ev) => setClave(ev.target.value)} placeholder="Contraseña" aria-label="Contraseña del supervisor" autoComplete="new-password" />
+          </div>
+        </div>
+      )}
+      {anular.error && <Aviso>{anular.error.message}</Aviso>}
+      <Button
+        variante="peligro"
+        className="h-10"
+        disabled={anular.isPending || motivo.trim().length < 10 || (!propio && (!usuario.trim() || !clave))}
+        onClick={() => anular.mutate()}
+      >
+        {anular.isPending ? 'Anulando…' : cobrado > 0 ? `Anular y devolver ${soles(e.cuenta.cobrado)}` : 'Anular el check-in'}
+      </Button>
+    </div>
+  );
+}
+
 // ── Estadía en curso ────────────────────────────────────────────
 
-export function PanelEstancia({ estanciaId, habitacionId, onComprobante }: { estanciaId?: number; habitacionId?: number; onComprobante: (r: ResultadoCheckout) => void }) {
+export function PanelEstancia({ estanciaId, habitacionId, onComprobante, onCerrar, inicio = 'ver' }: { estanciaId?: number; habitacionId?: number; onComprobante: (r: ResultadoCheckout) => void; onCerrar?: () => void; inicio?: 'ver' | 'cobro' }) {
   const refrescar = useRefrescarHotel();
   const { data: sesion } = useSesion();
   // Una vez cargada se sigue por su id: tras un traslado, la estadía ya no está en la habitación de origen.
@@ -311,7 +388,8 @@ export function PanelEstancia({ estanciaId, habitacionId, onComprobante }: { est
     if (q.data && !fija) setFija(q.data.id);
   }, [q.data, fija]);
   const productos = useQuery({ queryKey: ['productos'], queryFn: () => api<Producto[]>('/productos') });
-  const [modo, setModo] = useState<'ver' | 'checkout' | 'cobro'>('ver');
+  const [modo, setModo] = useState<'ver' | 'checkout' | 'cobro'>(inicio);
+  const [anulada, setAnulada] = useState<Anulacion | null>(null);
   const op = useOperacion().data;
   const [agregando, setAgregando] = useState(false);
   const [acompanante, setAcompanante] = useState<Cliente | null>(null);
@@ -324,10 +402,22 @@ export function PanelEstancia({ estanciaId, habitacionId, onComprobante }: { est
   });
   const categorias = useMemo(() => [...new Set(productos.data?.map((p) => p.categoria))], [productos.data]);
 
+  if (anulada) {
+    return (
+      <div className="flex flex-col gap-4">
+        <Aviso tipo="ok">
+          Check-in anulado{anulada.autorizadoPor ? `, autorizó ${anulada.autorizadoPor}` : ''}.{' '}
+          {cent(anulada.devuelto) > 0 ? `Devuelve ${soles(anulada.devuelto)} al huésped (sale de la caja).` : 'No había nada cobrado.'}
+          {anulada.comprobantes.length > 0 && ` Comprobante anulado: ${anulada.comprobantes.join(', ')}.`} La habitación pasa a limpieza.
+        </Aviso>
+        {onCerrar && <Button variante="primario" onClick={onCerrar}>Listo</Button>}
+      </div>
+    );
+  }
   if (q.isLoading) return <p className="text-sm text-tinta-suave">Cargando la estadía…</p>;
   if (q.error || !e) return <Aviso>{q.error?.message ?? 'Sin estadía'}</Aviso>;
   if (modo === 'checkout') return <PanelCheckout e={e} onVolver={() => setModo('ver')} onListo={onComprobante} />;
-  if (modo === 'cobro') return <PanelCheckout e={e} cerrar={false} onVolver={() => setModo('ver')} onListo={onComprobante} />;
+  if (modo === 'cobro' && e.cuenta.pendientes.length > 0) return <PanelCheckout e={e} cerrar={false} onVolver={() => setModo('ver')} onListo={onComprobante} />;
   const puedeCobrar = puede(sesion, 'estancia.checkout');
   const pendiente = e.cuenta.pendientes.length > 0;
   // El hotel cobra por adelantado: si aún no pagó nada, recepción lo ve primero (operación real)
@@ -410,6 +500,7 @@ export function PanelEstancia({ estanciaId, habitacionId, onComprobante }: { est
           {pendiente ? `Check-out y cobrar ${soles(e.cuenta.saldo)}` : 'Check-out · la cuenta está pagada'}
         </Button>
       )}
+      <AnularIngreso e={e} onAnulada={setAnulada} />
     </div>
   );
 }

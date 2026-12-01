@@ -8,6 +8,7 @@ import { puede, useSesion } from '../features/auth/sesion';
 import { Button } from '../components/ui/Button';
 import { Card } from '../components/ui/Card';
 import { CajonCheckinDirecto, CajonEstancia } from '../features/estancias/Cajones';
+import { CorregirSalida } from '../features/estancias/CorregirSalida';
 import { DatosReserva } from '../features/reservas/DatosReserva';
 import { PanelTiendita } from '../features/tiendita/PanelTiendita';
 import { horaCorta } from '../features/reservas/fechas';
@@ -149,6 +150,7 @@ function PanelHabitacion({ h, onCerrar }: { h: HabitacionTablero; onCerrar: () =
       )}
 
       {!h.estancia && h.reserva && <DatosReserva r={h.reserva} />}
+      <CorregirSalida habitacionId={h.id} estado={h.estado} onReabierta={() => setCajon('estancia')} />
 
       {puedeCambiar ? (
         <div className="flex flex-col gap-2">

@@ -39,7 +39,9 @@ function DetalleReserva({ r, onListo }: { r: Reserva; onListo: (msg: string) => 
   const [titulares, setTitulares] = useState<Record<number, Cliente>>({});
   const [acomp, setAcomp] = useState<Record<number, Cliente[]>>({});
   const [eligiendo, setEligiendo] = useState<number | null>(null);
-  const [cajon, setCajon] = useState<{ id: number; numero: string } | null>(null);
+  const [cajon, setCajon] = useState<{ id: number; numero: string; cobrar?: boolean } | null>(null);
+  // Hotel con pago adelantado: el check-in de la reserva sigue directo al cobro de lo que falta (pendiente de gerencia 29/11)
+  const cobraAlIngreso = !!op?.cobroAlIngreso && Number(r.saldo) > 0;
   const accion = useMutation({
     mutationFn: ({ ruta, cuerpo }: { ruta: string; cuerpo?: unknown }) => api<Reserva>(`/reservas/${r.id}/${ruta}`, { method: 'POST', body: cuerpo ? JSON.stringify(cuerpo) : undefined }),
     onSuccess: (x, { ruta }) => {
@@ -48,6 +50,7 @@ function DetalleReserva({ r, onListo }: { r: Reserva; onListo: (msg: string) => 
       qc.invalidateQueries({ queryKey: ['plano'] });
       const textos: Record<string, string> = { confirmar: 'confirmada', cancelar: 'cancelada', 'no-show': 'marcada como no presentada', checkin: `en curso: check-in hecho en la ${x.habitaciones[0]?.numero}` };
       onListo(`Reserva ${x.codigo} ${textos[ruta]}.`);
+      if (ruta === 'checkin' && cobraAlIngreso && x.habitaciones[0]) setCajon({ id: x.habitaciones[0].id, numero: x.habitaciones[0].numero, cobrar: true });
     },
   });
   const abierta = r.estado === 'PENDIENTE' || r.estado === 'CONFIRMADA';
@@ -84,7 +87,7 @@ function DetalleReserva({ r, onListo }: { r: Reserva; onListo: (msg: string) => 
       {r.estado === 'EN_CURSO' && (
         <Button variante="primario" onClick={() => setCajon({ id: r.habitaciones[0].id, numero: r.habitaciones[0].numero })}>Ver estadía: cobro y check-out</Button>
       )}
-      <CajonEstancia habitacionId={cajon?.id ?? null} numero={cajon?.numero} onCerrar={() => setCajon(null)} />
+      <CajonEstancia habitacionId={cajon?.id ?? null} numero={cajon?.numero} cobrar={cajon?.cobrar} titulo={cajon?.cobrar ? `Pago adelantado · ${r.codigo}` : undefined} onCerrar={() => setCajon(null)} />
       {r.observaciones && <p className="rounded-lg bg-acento-suave/50 p-2 text-sm">{r.observaciones}</p>}
       {r.motivoCancelacion && (
         <p className="text-sm text-tinta-suave">
@@ -134,7 +137,12 @@ function DetalleReserva({ r, onListo }: { r: Reserva; onListo: (msg: string) => 
                 </Campo>
               </div>
               <span className="text-xs text-tinta-suave">Procedencia, destino y motivo van al libro de registro de huéspedes.</span>
-              {op?.cobroAlIngreso && <span className="text-xs text-tinta-suave">El tiempo corre desde que llegan. Después del check-in, cobra el pago adelantado con «Ver estadía» → «Cobrar».</span>}
+              {cobraAlIngreso && (
+                <div className="flex items-center justify-between rounded-md bg-white p-2 text-xs">
+                  <span className="text-tinta-suave">Pago adelantado al ingresar{Number(r.adelanto) > 0 ? ` (ya dejó ${soles(r.adelanto)})` : ''}</span>
+                  <b className="text-sm tabular-nums text-acento">{soles(r.saldo)}</b>
+                </div>
+              )}
               <Button
                 variante="primario"
                 disabled={accion.isPending || procedencia.trim().length < 2 || faltanTitulares}
@@ -150,7 +158,7 @@ function DetalleReserva({ r, onListo }: { r: Reserva; onListo: (msg: string) => 
                   })
                 }
               >
-                Hacer check-in{r.habitaciones.length > 1 ? ` de ${r.habitaciones.length} habitaciones` : ''}
+                Hacer check-in{r.habitaciones.length > 1 ? ` de ${r.habitaciones.length} habitaciones` : ''}{cobraAlIngreso ? ' y cobrar' : ''}
               </Button>
             </div>
           )}

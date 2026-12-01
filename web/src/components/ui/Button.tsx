@@ -1,7 +1,7 @@
 import clsx from 'clsx';
 import type { ButtonHTMLAttributes } from 'react';
 
-type Variante = 'primario' | 'secundario' | 'fantasma';
+type Variante = 'primario' | 'secundario' | 'fantasma' | 'peligro';
 
 export function Button({ variante = 'secundario', className, ...p }: ButtonHTMLAttributes<HTMLButtonElement> & { variante?: Variante }) {
   return (
@@ -12,6 +12,7 @@ export function Button({ variante = 'secundario', className, ...p }: ButtonHTMLA
         variante === 'primario' && 'bg-acento text-white hover:bg-acento/90',
         variante === 'secundario' && 'border border-borde bg-white hover:bg-fondo',
         variante === 'fantasma' && 'text-tinta-suave hover:bg-fondo',
+        variante === 'peligro' && 'bg-ocupada text-white hover:bg-ocupada/90',
         className,
       )}
     />

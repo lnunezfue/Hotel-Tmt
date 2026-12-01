@@ -42,12 +42,12 @@ export function ComprobanteEmitido({ r, onListo, titulo }: { r: ResultadoCheckou
 }
 
 /** Cajón lateral de una habitación ocupada: estadía, consumos, check-out y comprobante. */
-export function CajonEstancia({ habitacionId, onCerrar }: { habitacionId: number | null; numero?: string; onCerrar: () => void }) {
+export function CajonEstancia({ habitacionId, onCerrar, cobrar = false, titulo }: { habitacionId: number | null; numero?: string; onCerrar: () => void; cobrar?: boolean; titulo?: string }) {
   const [hecho, setHecho] = useState<ResultadoCheckout | null>(null);
   const cerrar = () => { setHecho(null); onCerrar(); };
   return (
-    <PanelLateral titulo={hecho ? 'Comprobante' : 'Estadía en curso'} abierto={habitacionId !== null} onCerrar={cerrar}>
-      {habitacionId !== null && (hecho ? <ComprobanteEmitido r={hecho} onListo={cerrar} /> : <PanelEstancia key={habitacionId} habitacionId={habitacionId} onComprobante={setHecho} />)}
+    <PanelLateral titulo={hecho ? 'Comprobante' : (titulo ?? 'Estadía en curso')} abierto={habitacionId !== null} onCerrar={cerrar}>
+      {habitacionId !== null && (hecho ? <ComprobanteEmitido r={hecho} onListo={cerrar} titulo={cobrar ? 'Check-in hecho y cobrado.' : undefined} /> : <PanelEstancia key={habitacionId} habitacionId={habitacionId} onComprobante={setHecho} onCerrar={cerrar} inicio={cobrar ? 'cobro' : 'ver'} />)}
     </PanelLateral>
   );
 }

@@ -11,6 +11,7 @@ import { buscarHueco, cabe, distribucionInicial, LIMITES, ladoPuerta, siguienteN
 import { hoyLima } from '../features/reservas/fechas';
 import { PanelNuevaReserva, type InicialReserva } from '../features/reservas/PanelNuevaReserva';
 import { CajonCheckinDirecto, CajonEstancia } from '../features/estancias/Cajones';
+import { CorregirSalida } from '../features/estancias/CorregirSalida';
 import { Button } from '../components/ui/Button';
 import { Card } from '../components/ui/Card';
 import { Aviso, Campo, Entrada, PanelLateral, Selector } from '../components/ui/form';
@@ -665,6 +666,7 @@ function PanelHabitacion({ h, amenidades, onCerrar, onReservar, onTablero, onEst
       <div className="flex flex-wrap gap-2">
         {h.estado === 'OCUPADA' && onEstancia && <Button variante="primario" onClick={onEstancia}>Ver estadía: cobro y check-out</Button>}
         {['DESOCUPADA', 'RESERVADA', 'CONFIRMADA'].includes(h.estado) && onCheckin && <Button variante="primario" onClick={onCheckin}>Check-in directo</Button>}
+        {onEstancia && <CorregirSalida habitacionId={h.id} estado={h.estado} onReabierta={onEstancia} />}
         {onReservar && <Button onClick={onReservar}>Reservar esta habitación</Button>}
         <Button variante="fantasma" onClick={onTablero}>Ir al tablero</Button>
       </div>
