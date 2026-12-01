@@ -200,7 +200,8 @@ function cargar(): Datos {
     const t = localStorage.getItem(CLAVE);
     if (t) {
       const d = JSON.parse(t) as Datos;
-      if (d.version === 6) return d;
+      // Lo guardado por una versión anterior de la demo se completa con lo que le falte (listas nuevas), sin perder lo hecho
+      if (d.version === 6) return { ...inicial(), ...d };
     }
   } catch {
     // almacenamiento no disponible: la demo funciona en memoria
