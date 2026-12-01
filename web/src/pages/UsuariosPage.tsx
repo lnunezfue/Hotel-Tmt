@@ -161,10 +161,10 @@ function TablaUsuarios({ gestiona, miId }: { gestiona: boolean; miId?: number })
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center gap-3">
         <Entrada placeholder="Buscar por nombre, usuario o rol" value={buscar} onChange={(e) => setBuscar(e.target.value)} className="max-w-xs" aria-label="Buscar usuarios" />
-        <div className="flex gap-1" role="group" aria-label="Filtrar por estado">
+        <div className="flex max-w-full gap-1 overflow-x-auto" role="group" aria-label="Filtrar por estado">
           {(['', 'ACTIVO', 'BLOQUEADO', 'INACTIVO'] as const).map((e) => (
             <Button key={e || 'todos'} variante={filtro === e ? 'primario' : 'secundario'} onClick={() => setFiltro(e)}>
-              {e ? `${e.toLowerCase()} · ${cuenta(e)}` : `Todos · ${usuarios.data?.length ?? 0}`}
+              {e ? `${e.charAt(0)}${e.slice(1).toLowerCase()} · ${cuenta(e)}` : `Todos · ${usuarios.data?.length ?? 0}`}
             </Button>
           ))}
         </div>
