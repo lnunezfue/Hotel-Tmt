@@ -30,7 +30,7 @@ export class AuthService {
     const nombre = username.toLowerCase();
     const u = await this.prisma.usuario.findFirst({
       where: { username: nombre },
-      select: { id: true, activo: true, intentos_fallidos: true, password_hash: true, _count: { select: { usuario_sucursal: true } } },
+      select: { id: true, activo: true, intentos_fallidos: true, password_hash: true, _count: { select: { usuario_sucursal: { where: { sucursal: { activo: true } } } } } },
     });
     if (!u) throw await this.fallido(nombre, null, 'NO_EXISTE', credencialesIncorrectas());
     if (!u.activo) throw await this.fallido(nombre, u.id, 'INACTIVO', credencialesIncorrectas());

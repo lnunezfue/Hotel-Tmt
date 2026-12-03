@@ -113,7 +113,8 @@ export class UsuariosService {
       const rolId = c.rolId ?? antes.rol_id;
       const sucursalesAntes = antes.usuario_sucursal.map((s) => ({ id: s.sucursal.id, principal: s.es_principal }));
       const sucursales = c.sucursales ?? sucursalesAntes;
-      await this.validarRolYSucursales(actor.empresaId, rolId, sucursales);
+      // Las asignaciones vigentes no se revalidan si no cambian (pueden incluir una sucursal ya desactivada)
+      await this.validarRolYSucursales(actor.empresaId, rolId, c.sucursales ?? null);
       if (id === actor.sub && rolId !== antes.rol_id) await this.exigirQueConserveGestion(rolId);
       const cambiaAcceso = rolId !== antes.rol_id || cambiaronSucursales(sucursalesAntes, sucursales);
 
@@ -241,9 +242,10 @@ export class UsuariosService {
     return u;
   }
 
-  private async validarRolYSucursales(empresaId: number, rolId: number, sucursales: AsignacionSucursal[]) {
+  private async validarRolYSucursales(empresaId: number, rolId: number, sucursales: AsignacionSucursal[] | null) {
     const rol = await this.prisma.rol.findFirst({ where: { id: rolId, activo: true } });
     if (!rol) throw new BadRequestException('El rol no existe o está inactivo');
+    if (!sucursales) return;
     const deLaEmpresa = await this.prisma.sucursal.findMany({ where: { empresa_id: empresaId, activo: true }, select: { id: true } });
     validarSucursales(sucursales, deLaEmpresa.map((s) => s.id));
   }

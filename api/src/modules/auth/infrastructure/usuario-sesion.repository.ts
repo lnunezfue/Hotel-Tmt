@@ -16,7 +16,8 @@ export class UsuarioSesionRepository {
       where: { id: usuarioId },
       include: {
         empresa: { select: { sesion_inactividad_min: true } },
-        usuario_sucursal: { orderBy: { sucursal_id: 'asc' } },
+        // Una sucursal desactivada deja de operarse: no entra en la sesión
+        usuario_sucursal: { where: { sucursal: { activo: true } }, orderBy: { sucursal_id: 'asc' } },
         rol: { include: { rol_permiso: { include: { permiso: true } } } },
       },
     });
