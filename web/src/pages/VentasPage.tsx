@@ -8,6 +8,9 @@ import { Aviso, Entrada, PanelLateral, Pildora, Selector } from '../components/u
 import { VistaComprobante } from '../features/estancias/VistaComprobante';
 import { fechaCorta, soles } from '../features/hospedaje/formato';
 import { hoyLima, sumarDias } from '../features/reservas/fechas';
+import { PanelNota } from '../features/facturacion/PanelNota';
+import { puede, useSesion } from '../features/auth/sesion';
+import type { Comprobante } from '../lib/api';
 
 interface Venta {
   id: number; tipo: string; tipoNombre: string; numero: string; fecha: string; hora: string; cliente: string; documento: string;
@@ -50,6 +53,33 @@ function exportar(v: Ventas, desde: string, hasta: string) {
   URL.revokeObjectURL(a.href);
 }
 
+/** Notas emitidas sobre el comprobante (o el comprobante que modifica) y, con permiso, la emisión de una nueva. */
+function Relacionados({ id, onVer }: { id: number; onVer: (id: number) => void }) {
+  const { data: sesion } = useSesion();
+  const q = useQuery({ queryKey: ['comprobantes', id], queryFn: () => api<Comprobante>(`/comprobantes/${id}`) });
+  const c = q.data;
+  if (!c) return null;
+  return (
+    <div className="no-imprimir flex flex-col gap-2">
+      {c.referencia && <Button variante="fantasma" onClick={() => onVer(c.referencia!.id)}>Ver {TIPO_CORTO[c.referencia.tipo]?.toLowerCase()} {c.referencia.numero}</Button>}
+      {c.notas.length > 0 && (
+        <div className="flex flex-col gap-1 text-sm">
+          <span className="text-xs font-medium text-tinta-suave">Notas emitidas</span>
+          {c.notas.map((n) => (
+            <button key={n.id} onClick={() => onVer(n.id)} className="flex justify-between rounded-md border border-borde px-3 py-1.5 text-left hover:bg-fondo">
+              <span>{TIPO_CORTO[n.tipo]} <span className="font-mono">{n.numero}</span></span>
+              <span className="tabular-nums">{n.tipo === 'NOTA_CREDITO' ? '−' : '+'}{soles(n.total)}</span>
+            </button>
+          ))}
+        </div>
+      )}
+      {(c.tipo === 'FACTURA' || c.tipo === 'BOLETA') && puede(sesion, 'comprobante.anular') && !['ANULADO', 'RECHAZADO', 'POR_ANULAR'].includes(c.estadoSunat) && (
+        <PanelNota key={id} comprobanteId={id} onEmitida={onVer} />
+      )}
+    </div>
+  );
+}
+
 /** Ventas y comprobantes de la sucursal (RF-REP-05): lo emitido en el periodo, con su pago y su estado ante SUNAT. */
 export function VentasPage() {
   const hoy = hoyLima();
@@ -69,7 +99,7 @@ export function VentasPage() {
         <div>
           <div className="text-xs text-tinta-suave">Hotel / Ventas</div>
           <h1 className="text-2xl font-bold">Ventas y comprobantes</h1>
-          <p className="mt-1 text-sm text-tinta-suave">Boletas, facturas y notas internas emitidas. Clic en una fila para ver o reimprimir el comprobante.</p>
+          <p className="mt-1 text-sm text-tinta-suave">Boletas, facturas, notas de crédito y débito, y notas internas. Clic en una fila para ver o reimprimir el comprobante; desde ahí se emite una nota de crédito o débito.</p>
         </div>
         <Button disabled={!v?.filas.length} onClick={() => v && exportar(v, desde, hasta)}>Exportar Excel (CSV)</Button>
       </header>
@@ -92,7 +122,7 @@ export function VentasPage() {
           <span className="text-xs font-medium text-tinta-suave">Tipo</span>
           <Selector value={tipo} onChange={(e) => setTipo(e.target.value)}>
             <option value="">Todos</option>
-            {['BOLETA', 'FACTURA', 'INTERNO'].map((t) => <option key={t} value={t}>{TIPO_CORTO[t]}</option>)}
+            {['BOLETA', 'FACTURA', 'INTERNO', 'NOTA_CREDITO', 'NOTA_DEBITO'].map((t) => <option key={t} value={t}>{TIPO_CORTO[t]}</option>)}
           </Selector>
         </label>
         <label className="flex flex-col gap-1 text-sm">
@@ -148,6 +178,7 @@ export function VentasPage() {
           <div className="flex flex-col gap-3">
             <VistaComprobante id={ver} />
             <Button onClick={() => window.print()}>Imprimir</Button>
+            <Relacionados id={ver} onVer={setVer} />
           </div>
         )}
       </PanelLateral>

@@ -256,7 +256,7 @@ export interface SerieParaEmitir { id: number; serie: string; siguiente: string 
 
 export interface Comprobante {
   id: number;
-  tipo: 'BOLETA' | 'FACTURA' | 'INTERNO';
+  tipo: 'BOLETA' | 'FACTURA' | 'INTERNO' | 'NOTA_CREDITO' | 'NOTA_DEBITO';
   tipoDescripcion: string;
   numero: string;
   fecha: string;
@@ -275,6 +275,13 @@ export interface Comprobante {
   estadoSunat: string;
   reserva: string | null;
   cajero: string;
+  /** Catálogo 51: 0101 venta interna, 0202 exportación de hospedaje a no domiciliados. */
+  tipoOperacion: string;
+  exportacion: string;
+  observaciones: string | null;
+  /** NC/ND: el comprobante que modifica y su motivo. */
+  referencia: { id: number; tipo: string; tipoDescripcion: string; numero: string; fecha: string; motivoCodigo: string | null; motivo: string | null; sustento: string | null } | null;
+  notas: Array<{ id: number; tipo: 'NOTA_CREDITO' | 'NOTA_DEBITO'; numero: string; total: string; estadoSunat: string }>;
 }
 
 export interface SesionCaja {

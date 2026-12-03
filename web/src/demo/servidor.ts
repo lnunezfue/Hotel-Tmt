@@ -441,7 +441,7 @@ function cobrar(h: Hab, b: Record<string, unknown>, cerrar: boolean) {
   if (noEf > saldo) return error(400, 'Los pagos con tarjeta, Yape o transferencia superan el saldo; el vuelto solo se da en efectivo');
   if (total < saldo) return error(400, `Falta cobrar S/ ${soles(saldo - total)}`);
   if (pagos.length && !db.caja) return error(409, 'La caja está cerrada. Ábrela en «Caja» para registrar cobros.', 'CAJA_CERRADA');
-  const tipo = b.tipoComprobante as Comprobante['tipo'];
+  const tipo = b.tipoComprobante as 'BOLETA' | 'FACTURA' | 'INTERNO';
   const titular = grupo[0].estancia!.huespedes.find((x) => x.titular) ?? grupo[0].estancia!.huespedes[0];
   const cliente = tipo === 'FACTURA' || b.clienteId ? db.clientes.find((x) => x.id === b.clienteId) : { nombre: titular.nombre, documento: titular.documento };
   if (!cliente) return error(400, 'El cliente del comprobante no existe');
@@ -468,6 +468,7 @@ function cobrar(h: Hab, b: Record<string, unknown>, cerrar: boolean) {
     emisor: { ruc: empresa.ruc, razonSocial: empresa.razon_social, nombreComercial: empresa.nombre_comercial, direccion: 'Av. Bolognesi 123, Tacna', sucursal: 'Hotel Centro' },
     cliente: { tipoDoc: { DNI: '1', RUC: '6', CE: '4', PAS: '7' }[tipoDoc] ?? '0', documento: cliente.documento.split(' ').slice(1).join(' '), nombre: cliente.nombre, direccion: null },
     lineas: c.pendientes.map((l, i) => ({ item: i + 1, descripcion: l.descripcion, cantidad: l.cantidad, precio: l.precioUnitario, total: l.total })),
+    tipoOperacion: '0101', exportacion: '0.00', observaciones: null, referencia: null, notas: [],
     gravada: soles(gravada), igv: soles(totalFinal - gravada), descuento: soles(descCent), descuentoMotivo: d?.motivo ?? null, total: soles(totalFinal), letras: letras(soles(totalFinal)),
     pagos: [
       ...(cent(c.adelanto) > 0 ? [{ metodo: 'Adelanto', monto: c.adelanto, referencia: `Adelanto ${c.reserva!.codigo}` }] : []),

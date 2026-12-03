@@ -19,6 +19,9 @@ const iconos = {
   productos: 'M3 9l1.5-5h15L21 9M3 9h18M3 9v11h18V9M9 20v-6h6v6',
   libro: 'M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3zM5 17a3 3 0 0 1 3-3h11M9 8h6',
   gerencia: 'M4 20V10M10 20V4M16 20v-7M22 20H2',
+  compras: 'M3 4h2l2.4 11.2a1 1 0 0 0 1 .8h9.2a1 1 0 0 0 1-.8L20 8H6.2M9 20a1 1 0 1 0 0-.01M17 20a1 1 0 1 0 0-.01',
+  inventario: 'M21 8l-9-5-9 5v8l9 5 9-5zM3 8l9 5 9-5M12 13v8',
+  empresa: 'M4 21V7l8-4 8 4v14M4 21h16M9 21v-5h6v5M9 10h.01M15 10h.01M12 10h.01',
 };
 
 function Icono({ d }: { d: string }) {
@@ -60,6 +63,13 @@ export function Layout() {
   const soloGerencia = puede(sesion, 'reporte.ver') && !puede(sesion, 'estancia.checkin') && !puede(sesion, 'habitacion.gestionar');
   const { data: empresa } = useQuery({ queryKey: ['empresa'], queryFn: () => api<{ razon_social: string; ruc: string; sunat_entorno: string }>('/organizacion/empresa') });
   const { data: sucursales } = useQuery({ queryKey: ['sucursales'], queryFn: () => api<Array<{ id: number; nombre: string }>>('/organizacion/sucursales') });
+  // RF-SEG-07: administración ve el aviso desde 30 días antes de que venza el certificado digital
+  const { data: certificado } = useQuery({
+    queryKey: ['empresa', 'certificado-alerta'],
+    queryFn: () => api<{ alerta: boolean; estado: 'VIGENTE' | 'POR_VENCER' | 'VENCIDO' | 'SIN_CERTIFICADO'; dias: number | null; vence: string | null }>('/empresa/certificados/alerta'),
+    enabled: puede(sesion, 'config.empresa'),
+    staleTime: 3_600_000,
+  });
 
   return (
     <div className="grid min-h-full grid-cols-1 lg:grid-cols-[236px_1fr]">
@@ -91,13 +101,21 @@ export function Layout() {
           {puede(sesion, 'caja.abrir') && <Enlace to="/caja" icono={iconos.caja}>Caja</Enlace>}
           {puede(sesion, 'reporte.ver') && <Enlace to="/reportes" icono={iconos.reportes}>Reportes</Enlace>}
           {(puede(sesion, 'comprobante.emitir') || puede(sesion, 'reporte.ver') || puede(sesion, 'caja.abrir')) && <Enlace to="/ventas" icono={iconos.ventas}>Ventas y comprobantes</Enlace>}
-          {(puede(sesion, 'usuario.ver') || puede(sesion, 'habitacion.gestionar') || puede(sesion, 'config.empresa')) && (
+          {(puede(sesion, 'compra.registrar') || puede(sesion, 'inventario.gestionar')) && (
+            <>
+              <span className="hidden px-3 pt-3 pb-1 text-[11px] tracking-widest text-white/45 uppercase lg:block">Almacén</span>
+              <Enlace to="/compras" icono={iconos.compras}>Compras</Enlace>
+              <Enlace to="/inventario" icono={iconos.inventario}>Inventario</Enlace>
+            </>
+          )}
+          {(puede(sesion, 'usuario.ver') || puede(sesion, 'habitacion.gestionar') || puede(sesion, 'config.empresa') || puede(sesion, 'inventario.gestionar')) && (
             <span className="hidden px-3 pt-3 pb-1 text-[11px] tracking-widest text-white/45 uppercase lg:block">Configuración</span>
           )}
+          {puede(sesion, 'config.empresa') && <Enlace to="/configuracion/empresa" icono={iconos.empresa}>Empresa y sucursales</Enlace>}
           {puede(sesion, 'habitacion.gestionar') && <Enlace to="/configuracion/hotel" icono={iconos.hotel}>Hotel y tarifas</Enlace>}
           {puede(sesion, 'usuario.ver') && <Enlace to="/usuarios" icono={iconos.usuarios}>Usuarios y roles</Enlace>}
           {puede(sesion, 'config.empresa') && <Enlace to="/configuracion/series" icono={iconos.ventas}>Series de comprobantes</Enlace>}
-          {puede(sesion, 'config.empresa') && <Enlace to="/configuracion/productos" icono={iconos.productos}>Productos</Enlace>}
+          {(puede(sesion, 'config.empresa') || puede(sesion, 'inventario.gestionar')) && <Enlace to="/configuracion/productos" icono={iconos.productos}>Productos</Enlace>}
           {puede(sesion, 'config.empresa') && <Enlace to="/configuracion/cajas" icono={iconos.caja}>Cajas</Enlace>}
         </nav>
         <div className="mt-auto hidden flex-col gap-3 border-t border-white/10 pt-4 text-sm lg:flex">
@@ -125,6 +143,16 @@ export function Layout() {
         </div>
       </aside>
       <main className="min-w-0 px-4 py-6 lg:px-8">
+        {certificado?.alerta && (
+          <div role="alert" className="no-imprimir mb-4 flex flex-wrap items-center gap-2 rounded-lg border border-amber-300 bg-amber-50 px-4 py-2 text-sm text-amber-900">
+            <span>
+              {certificado.estado === 'SIN_CERTIFICADO' ? 'La empresa emite en producción sin un certificado digital registrado.'
+                : certificado.estado === 'VENCIDO' ? `El certificado digital venció el ${certificado.vence!.split('-').reverse().join('/')}: los comprobantes no se pueden firmar.`
+                : `El certificado digital vence en ${certificado.dias} ${certificado.dias === 1 ? 'día' : 'días'} (${certificado.vence!.split('-').reverse().join('/')}). Renuévalo a tiempo.`}
+            </span>
+            <NavLink to="/configuracion/empresa" className="font-semibold underline-offset-2 hover:underline">Ver certificado</NavLink>
+          </div>
+        )}
         <Outlet />
       </main>
       {cierreEn !== null && <AvisoInactividad cierreEn={cierreEn} onSeguir={seguir} />}

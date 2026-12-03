@@ -4,7 +4,8 @@ import clsx from 'clsx';
 import { api, type Cliente, type Estancia, type MetodoPago, type Producto, type ResultadoCheckout, type SerieParaEmitir, type Tablero } from '../../lib/api';
 import { puede, useSesion } from '../auth/sesion';
 import { soles } from '../hospedaje/formato';
-import { horaLima } from '../reservas/fechas';
+import { horaLima, hoyLima } from '../reservas/fechas';
+import { DIAS_EXPORTACION, diasDesde, documentoExportable, totalExportacion } from './exportacion';
 import { useOperacion } from '../hospedaje/operacion';
 import { ElegirHuesped } from '../reservas/PanelNuevaReserva';
 import { Button } from '../../components/ui/Button';
@@ -89,11 +90,25 @@ export function PanelCheckout({ e, onListo, onVolver, cerrar = true }: { e: Esta
   // Descuento global (RF-FAC-08): en soles o %, con motivo; lo valida la API
   const [conDescuento, setConDescuento] = useState(false);
   const [desc, setDesc] = useState<{ tipo: 'MONTO' | 'PORCENTAJE'; valor: string; motivo: string }>({ tipo: 'MONTO', valor: '', motivo: '' });
+  // Exportación de hospedaje a un no domiciliado: sin IGV del hospedaje, con su TAM y fecha de ingreso al país
+  const [exporta, setExporta] = useState(false);
+  const [ingreso, setIngreso] = useState({ tam: '', fecha: '' });
+  const titular = e.huespedes.find((h) => h.titular) ?? e.huespedes[0];
+  // La exportación se sustenta con factura (Reglamento de Comprobantes de Pago, art. 4 num. 1.1 inc. d)
+  const exportaActiva = exporta && tipo === 'FACTURA';
+  const diasIngreso = ingreso.fecha ? diasDesde(ingreso.fecha, hoyLima()) : null;
+  const exportaError = !exportaActiva ? null
+    : !documentoExportable(titular?.documento ?? '') ? 'El titular debe estar registrado con pasaporte o documento de su país'
+    : ingreso.tam.trim().length < 4 ? 'Escribe el número de la TAM'
+    : !ingreso.fecha ? 'Indica la fecha de ingreso al país'
+    : diasIngreso! < 0 ? 'La fecha de ingreso no puede ser futura'
+    : diasIngreso! > DIAS_EXPORTACION ? `Pasaron ${diasIngreso} días desde su ingreso (máximo ${DIAS_EXPORTACION}): emite con IGV`
+    : null;
   const total = cent(e.cuenta.porCobrar);
   const descCent = !conDescuento || !(Number(desc.valor) > 0) ? 0 : desc.tipo === 'MONTO' ? cent(desc.valor) : Math.round((total * Number(desc.valor)) / 100);
   const descError = !conDescuento ? null : !(Number(desc.valor) > 0) ? 'Indica el descuento' : descCent > total - cent(e.cuenta.adelanto) ? 'El descuento no puede bajar el total por debajo del adelanto' : desc.motivo.trim().length < 5 ? 'Escribe el motivo (5 caracteres o más)' : null;
   const serie = useQuery({ queryKey: ['serie-para-emitir', tipo], queryFn: () => api<SerieParaEmitir>(`/facturacion/series/para-emitir?tipo=${tipo}`), retry: false });
-  const saldo = cent(e.cuenta.saldo) - descCent;
+  const saldo = exportaActiva ? Math.max(0, totalExportacion(e.cuenta.pendientes) - cent(e.cuenta.adelanto)) : cent(e.cuenta.saldo) - descCent;
   const saldoTexto = (saldo / 100).toFixed(2);
   const efectivo = metodos.data?.find((m) => m.es_efectivo);
   const [pagos, setPagos] = useState<FilaPago[]>([]);
@@ -109,8 +124,9 @@ export function PanelCheckout({ e, onListo, onVolver, cerrar = true }: { e: Esta
     mutationFn: () =>
       api<ResultadoCheckout>(`/estancias/${e.id}/${cerrar ? 'checkout' : 'cobro'}`, json('POST', {
         tipoComprobante: tipo,
-        clienteId: tipo === 'FACTURA' ? empresa?.id : tipo === 'BOLETA' && aOtro ? otraPersona?.id : undefined,
-        descuento: conDescuento ? { tipo: desc.tipo, valor: Number(desc.valor), motivo: desc.motivo } : undefined,
+        clienteId: exportaActiva ? undefined : tipo === 'FACTURA' ? empresa?.id : tipo === 'BOLETA' && aOtro ? otraPersona?.id : undefined,
+        descuento: conDescuento && !exportaActiva ? { tipo: desc.tipo, valor: Number(desc.valor), motivo: desc.motivo } : undefined,
+        exportacion: exportaActiva ? { tam: ingreso.tam, fechaIngreso: ingreso.fecha } : undefined,
         pagos: filas.filter((p) => Number(p.monto) > 0).map((p) => ({ metodoPagoId: p.metodoPagoId, monto: Number(p.monto), referencia: p.referencia || null })),
       })),
     onSuccess: (r) => { refrescar(); onListo(r); },
@@ -137,11 +153,11 @@ export function PanelCheckout({ e, onListo, onVolver, cerrar = true }: { e: Esta
         <span className="font-medium">Comprobante</span>
         <div className="grid grid-cols-3 gap-1 rounded-lg bg-fondo p-1" role="radiogroup">
           {([['BOLETA', 'Boleta'], ['FACTURA', 'Factura'], ['INTERNO', 'Nota interna']] as const).map(([t, texto]) => (
-            <button key={t} role="radio" aria-checked={tipo === t} onClick={() => setTipo(t)} className={clsx('rounded-md py-1.5 text-sm font-medium', tipo === t ? 'bg-white shadow-sm' : 'text-tinta-suave')}>{texto}</button>
+            <button key={t} role="radio" aria-checked={tipo === t} onClick={() => { setTipo(t); if (t !== 'FACTURA') setExporta(false); }} className={clsx('rounded-md py-1.5 text-sm font-medium', tipo === t ? 'bg-white shadow-sm' : 'text-tinta-suave')}>{texto}</button>
           ))}
         </div>
         <span className="text-xs text-tinta-suave">
-          {tipo === 'FACTURA' ? 'A nombre de una empresa con RUC.' : tipo === 'BOLETA' ? `A nombre de ${aOtro && otraPersona ? otraPersona.nombre : (e.huespedes.find((h) => h.titular)?.nombre ?? 'el titular')}.` : 'Uso interno: no se envía a SUNAT.'}
+          {tipo === 'FACTURA' ? (exportaActiva ? 'Factura de exportación al documento del huésped.' : 'A nombre de una empresa con RUC.') : tipo === 'BOLETA' ? `A nombre de ${aOtro && otraPersona ? otraPersona.nombre : (e.huespedes.find((h) => h.titular)?.nombre ?? 'el titular')}.` : 'Uso interno: no se envía a SUNAT.'}
           {tipo !== 'INTERNO' && ' El envío a SUNAT se activa en la fase de facturación (F3).'}
         </span>
         <span className="text-xs">
@@ -152,10 +168,26 @@ export function PanelCheckout({ e, onListo, onVolver, cerrar = true }: { e: Esta
             <input type="checkbox" checked={aOtro} onChange={(ev) => setAOtro(ev.target.checked)} /> A nombre de otra persona
           </label>
         )}
-        {tipo === 'BOLETA' && aOtro && <ElegirHuesped valor={otraPersona} onCambio={setOtraPersona} />}
+        {tipo === 'BOLETA' && aOtro && !exportaActiva && <ElegirHuesped valor={otraPersona} onCambio={setOtraPersona} />}
+        {tipo !== 'INTERNO' && (
+          <label className="flex items-center gap-2 text-xs text-tinta-suave">
+            <input type="checkbox" checked={exportaActiva} onChange={(ev) => { setExporta(ev.target.checked); if (ev.target.checked) setTipo('FACTURA'); setPagos([]); }} /> Huésped extranjero no domiciliado (exportación en factura, sin IGV del hospedaje)
+          </label>
+        )}
+        {exportaActiva && (
+          <div className="flex flex-col gap-2 rounded-lg border border-borde p-2">
+            <span className="text-xs text-tinta-suave">A nombre de {titular?.nombre} ({titular?.documento}). Sustento: su Tarjeta Andina de Migración; vale hasta {DIAS_EXPORTACION} días desde su ingreso al país. Lo de la tiendita sigue con IGV.</span>
+            <div className="grid grid-cols-2 gap-2">
+              <Entrada value={ingreso.tam} maxLength={25} onChange={(ev) => setIngreso({ ...ingreso, tam: ev.target.value })} placeholder="N.º de TAM" aria-label="Número de la TAM" />
+              <Entrada type="date" max={hoyLima()} value={ingreso.fecha} onChange={(ev) => { setIngreso({ ...ingreso, fecha: ev.target.value }); setPagos([]); }} aria-label="Fecha de ingreso al país" />
+            </div>
+            {diasIngreso !== null && diasIngreso >= 0 && !exportaError && <span className="text-xs text-desocupada">Día {diasIngreso} de {DIAS_EXPORTACION} desde su ingreso.</span>}
+            {exportaError && <span className="text-xs text-ocupada">{exportaError}</span>}
+          </div>
+        )}
       </div>
 
-      {puede(sesion, 'descuento.aplicar') && (
+      {puede(sesion, 'descuento.aplicar') && !exportaActiva && (
         <div className="flex flex-col gap-2 text-sm">
           <label className="flex items-center gap-2 font-medium">
             <input type="checkbox" checked={conDescuento} onChange={(ev) => { setConDescuento(ev.target.checked); setPagos([]); }} /> Descuento global
@@ -176,7 +208,7 @@ export function PanelCheckout({ e, onListo, onVolver, cerrar = true }: { e: Esta
           )}
         </div>
       )}
-      {tipo === 'FACTURA' && (
+      {tipo === 'FACTURA' && !exportaActiva && (
         <div className="flex flex-col gap-1 text-sm">
           <span className="font-medium">Empresa (RUC)</span>
           <ElegirHuesped valor={empresa} onCambio={setEmpresa} />
@@ -219,7 +251,7 @@ export function PanelCheckout({ e, onListo, onVolver, cerrar = true }: { e: Esta
       )}
       {error && saldo > 0 && <Aviso>{error}</Aviso>}
       {cobrar.error && <Aviso>{cobrar.error.message}</Aviso>}
-      <Button variante="primario" className="h-11" disabled={(saldo > 0 && !!error) || cobrar.isPending || !!descError || !serie.data || (tipo === 'FACTURA' && !empresa?.documento.startsWith('RUC')) || (tipo === 'BOLETA' && aOtro && !otraPersona)} onClick={() => cobrar.mutate()}>
+      <Button variante="primario" className="h-11" disabled={(saldo > 0 && !!error) || cobrar.isPending || (!!descError && !exportaActiva) || !!exportaError || !serie.data || (tipo === 'FACTURA' && !exportaActiva && !empresa?.documento.startsWith('RUC')) || (tipo === 'BOLETA' && aOtro && !otraPersona)} onClick={() => cobrar.mutate()}>
         {cobrar.isPending ? 'Cobrando…' : cerrar ? `Cobrar ${soles(saldoTexto)} y hacer check-out` : `Cobrar ${soles(saldoTexto)}`}
       </Button>
       <p className="text-xs text-tinta-suave">

@@ -3,7 +3,8 @@ import { api, type Comprobante } from '../../lib/api';
 import { soles } from '../hospedaje/formato';
 import { fechaCorta } from '../hospedaje/formato';
 
-const TIPO_DOC: Record<string, string> = { '0': 'SIN DOC.', '1': 'DNI', '4': 'C.E.', '6': 'RUC', '7': 'PASAPORTE' };
+const TIPO_DOC: Record<string, string> = { '0': 'SIN DOC.', '1': 'DNI', '4': 'C.E.', '6': 'RUC', '7': 'PASAPORTE', B: 'DOC. EXTRANJERO' };
+const TITULO: Record<string, string> = { FACTURA: 'FACTURA', BOLETA: 'BOLETA DE VENTA', NOTA_CREDITO: 'NOTA DE CRÉDITO', NOTA_DEBITO: 'NOTA DE DÉBITO' };
 const SUNAT: Record<string, string> = {
   PENDIENTE: 'Pendiente de envío a SUNAT (se activa en la fase de facturación F3)',
   NO_APLICA: 'Comprobante interno: no se envía a SUNAT',
@@ -24,7 +25,7 @@ export function VistaComprobante({ id, vuelto }: { id: number; vuelto?: string }
         <div>RUC {c.emisor.ruc}</div>
         {c.emisor.direccion && <div>{c.emisor.direccion}</div>}
         <div className="mt-2 border-y border-dashed border-black py-1 font-bold">
-          {electronica ? `${c.tipo === 'FACTURA' ? 'FACTURA' : 'BOLETA DE VENTA'} ELECTRÓNICA` : 'NOTA DE VENTA INTERNA'}
+          {electronica ? `${TITULO[c.tipo]} ELECTRÓNICA` : 'NOTA DE VENTA INTERNA'}
           <div>{c.numero}</div>
         </div>
       </div>
@@ -33,6 +34,13 @@ export function VistaComprobante({ id, vuelto }: { id: number; vuelto?: string }
         <div>Cliente: {c.cliente.nombre}</div>
         <div>{TIPO_DOC[c.cliente.tipoDoc] ?? 'DOC.'}: {c.cliente.documento}</div>
         {c.reserva && <div>Reserva: {c.reserva}</div>}
+        {c.referencia && (
+          <div className="mt-1 border-t border-dashed border-black pt-1">
+            <div>Modifica: {c.referencia.tipoDescripcion.replace(' electrónica', '')} {c.referencia.numero} del {fechaCorta(c.referencia.fecha)}</div>
+            <div>Motivo: {c.referencia.motivoCodigo} {c.referencia.motivo}</div>
+            {c.referencia.sustento && <div>Sustento: {c.referencia.sustento}</div>}
+          </div>
+        )}
       </div>
       <div className="mt-2 border-t border-dashed border-black pt-1">
         {c.lineas.map((l) => (
@@ -46,11 +54,13 @@ export function VistaComprobante({ id, vuelto }: { id: number; vuelto?: string }
         {Number(c.descuento) > 0 && (
           <div className="flex justify-between"><span>DESCUENTO GLOBAL</span><span>-{soles(c.descuento)}</span></div>
         )}
-        <div className="flex justify-between"><span>OP. GRAVADA</span><span>{soles(c.gravada)}</span></div>
+        {Number(c.exportacion) > 0 && <div className="flex justify-between"><span>OP. EXPORTACIÓN</span><span>{soles(c.exportacion)}</span></div>}
+        {(Number(c.gravada) > 0 || Number(c.exportacion) === 0) && <div className="flex justify-between"><span>OP. GRAVADA</span><span>{soles(c.gravada)}</span></div>}
         <div className="flex justify-between"><span>IGV 18%</span><span>{soles(c.igv)}</span></div>
         <div className="flex justify-between text-sm font-bold"><span>TOTAL</span><span>{soles(c.total)}</span></div>
         {c.letras && <div className="mt-1">SON: {c.letras}</div>}
         {c.descuentoMotivo && <div className="mt-1 text-[11px]">Descuento: {c.descuentoMotivo}</div>}
+        {c.observaciones && <div className="mt-1 text-[11px] font-bold">{c.observaciones}</div>}
       </div>
       <div className="mt-2 border-t border-dashed border-black pt-1">
         {c.pagos.map((p, i) => <div key={i} className="flex justify-between"><span>{p.metodo}{p.referencia ? ` (${p.referencia})` : ''}</span><span>{Number(p.monto).toFixed(2)}</span></div>)}
