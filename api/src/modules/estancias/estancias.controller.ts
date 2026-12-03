@@ -29,6 +29,7 @@ const CheckoutSchema = z.object({
   serieId: Id.optional(),
   descuento: z.object({ tipo: z.enum(['MONTO', 'PORCENTAJE']), valor: z.number(), motivo: z.string().max(400) }).optional(),
   pagos: z.array(z.object({ metodoPagoId: Id, monto: z.number().positive().max(999_999), referencia: z.string().max(60).nullable().optional() })).max(6).default([]),
+  exportacion: z.object({ tam: z.string().max(25), fechaIngreso: z.string().regex(/^\d{4}-\d{2}-\d{2}$/) }).optional(),
 });
 const VentasSchema = z.object({
   desde: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),

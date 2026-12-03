@@ -16,6 +16,8 @@ const ETIQUETA_SUNAT: Record<string, string> = {
  * habitación y comprobante (RF-REP-05/06), series temporales (RF-REP-07) y comprobantes por estado ante SUNAT
  * (RF-REP-10). Gerencia ve todas sus sucursales juntas o una por una (DT-001 §01).
  */
+const signo = (c: { tipo_comprobante: { codigo: string } }) => (c.tipo_comprobante.codigo === 'NOTA_CREDITO' ? -1 : 1);
+
 @Injectable()
 export class PanelGerencialService {
   constructor(private readonly prisma: PrismaService) {}
@@ -63,9 +65,10 @@ export class PanelGerencialService {
   private medir(d: Awaited<ReturnType<PanelGerencialService['datos']>>, r: Rango, habitaciones: number): Medida {
     const terminadas = d.delPeriodo.filter((e) => e.checkout_at);
     return {
-      ventas: d.validos.reduce((s, c) => s + cent(c.total), 0),
-      hospedaje: d.validos.reduce((s, c) => s + c.comprobante_detalle.filter((x) => x.unidad_medida.codigo_sunat === 'ZZ').reduce((a, x) => a + cent(x.total), 0), 0),
-      comprobantes: d.validos.length,
+      // Una nota de crédito resta de lo vendido (vw_ventas, signo −1)
+      ventas: d.validos.reduce((s, c) => s + signo(c) * cent(c.total), 0),
+      hospedaje: d.validos.reduce((s, c) => s + signo(c) * c.comprobante_detalle.filter((x) => x.unidad_medida.codigo_sunat === 'ZZ').reduce((a, x) => a + cent(x.total), 0), 0),
+      comprobantes: d.validos.filter((c) => !c.tipo_comprobante.codigo.startsWith('NOTA_')).length,
       estadias: d.delPeriodo.length,
       horasOcupadas: d.estancias.reduce((s, e) => s + horasDentro(e.checkin_at, d.fin(e), r), 0),
       horasEstadias: terminadas.reduce((s, e) => s + (e.checkout_at!.getTime() - e.checkin_at.getTime()) / 3_600_000, 0),
@@ -105,7 +108,7 @@ export class PanelGerencialService {
     // fecha_emision es la fecha de Lima guardada como fecha
     for (const c of actual.validos) {
       const x = porDia.get(c.fecha_emision.toISOString().slice(0, 10));
-      if (x) x.ventas += cent(c.total);
+      if (x) x.ventas += signo(c) * cent(c.total);
     }
     for (const e of actual.delPeriodo) {
       const x = porDia.get(fechaLima(e.checkin_at));

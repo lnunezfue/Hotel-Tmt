@@ -23,6 +23,9 @@ export const CATALOGO = [
   { codigo: 'libro-huespedes', titulo: 'Libro de huéspedes', descripcion: 'Registro de entrada y salida, con filtro de no domiciliados', rango: true },
   { codigo: 'liquidacion-cajero', titulo: 'Liquidación de cajeros', descripcion: 'Turnos de caja con su arqueo por método', rango: true },
   { codigo: 'comprobantes-sunat', titulo: 'Comprobantes por estado SUNAT', descripcion: 'Pendientes, observados y rechazados', rango: true },
+  { codigo: 'compras', titulo: 'Compras (resumido)', descripcion: 'Comprobantes de proveedores por día y proveedor, en soles', rango: true },
+  { codigo: 'compras-detalle', titulo: 'Compras (detallado)', descripcion: 'Cada producto comprado, con su costo', rango: true },
+  { codigo: 'registro-ventas', titulo: 'Registro de ventas', descripcion: 'Formato 14.1 de toda la empresa (RUC), para cuadrar con la propuesta del SIRE', rango: true },
   { codigo: 'estado-habitaciones', titulo: 'Estado de habitaciones', descripcion: 'Situación de cada habitación ahora', rango: false },
 ] as const;
 export type CodigoReporte = (typeof CATALOGO)[number]['codigo'];
@@ -74,6 +77,9 @@ export class ReportesService {
       case 'liquidacion-cajero': return this.liquidacion(p);
       case 'comprobantes-sunat': return this.comprobantesSunat(p);
       case 'estado-habitaciones': return this.estadoHabitaciones(p);
+      case 'compras': return this.compras(p);
+      case 'compras-detalle': return this.comprasDetalle(p);
+      case 'registro-ventas': return this.registroVentas(p);
     }
   }
 
@@ -189,13 +195,14 @@ export class ReportesService {
         docCliente: x.cliente_num_doc,
         canal: x.estancia?.canal_venta.nombre ?? '—',
         gravada: s * num(x.total_gravada),
+        exportacion: s * num(x.total_exportacion),
         igv: s * num(x.total_igv),
         descuento: s * r2(num(x.descuento_global) + num(x.descuento_igv)),
         total: s * num(x.total),
         estado: x.estado_sunat,
       };
     });
-    const suma = (k: 'gravada' | 'igv' | 'descuento' | 'total') => r2(out.reduce((acc, x) => acc + x[k], 0));
+    const suma = (k: 'gravada' | 'exportacion' | 'igv' | 'descuento' | 'total') => r2(out.reduce((acc, x) => acc + x[k], 0));
     const porDia = new Map<string, number>();
     for (let d = p.desde; d <= p.hasta; d = sumarDias(d, 1)) porDia.set(d, 0);
     for (const x of out) porDia.set(x.fecha, r2((porDia.get(x.fecha) ?? 0) + x.total));
@@ -206,10 +213,10 @@ export class ReportesService {
       filtros: await this.filtrosVenta(p.f),
       columnas: [
         c('Fecha', 'fecha', 'fecha'), c('Documento', 'documento'), c('Tipo', 'tipo'), c('Cliente', 'cliente'), c('Doc. cliente', 'docCliente'), c('Canal', 'canal'),
-        c('Base', 'gravada', 'moneda'), c('IGV', 'igv', 'moneda'), c('Descuento', 'descuento', 'moneda'), c('Total', 'total', 'moneda'), c('Estado SUNAT', 'estado'),
+        c('Base', 'gravada', 'moneda'), c('Exportación', 'exportacion', 'moneda'), c('IGV', 'igv', 'moneda'), c('Descuento', 'descuento', 'moneda'), c('Total', 'total', 'moneda'), c('Estado SUNAT', 'estado'),
       ],
       filas: out,
-      totales: { fecha: 'Total', gravada: suma('gravada'), igv: suma('igv'), descuento: suma('descuento'), total },
+      totales: { fecha: 'Total', gravada: suma('gravada'), exportacion: suma('exportacion'), igv: suma('igv'), descuento: suma('descuento'), total },
       tarjetas: [
         { etiqueta: 'Total vendido', valor: total, tipo: 'moneda' as const },
         { etiqueta: 'Comprobantes', valor: out.length, tipo: 'numero' as const },
@@ -259,6 +266,194 @@ export class ReportesService {
       filas: out,
       totales: { fecha: 'Total', base: r2(out.reduce((s, x) => s + x.base, 0)), igv: r2(out.reduce((s, x) => s + x.igv, 0)), total: r2(out.reduce((s, x) => s + x.total, 0)) },
       series: [{ nombre: 'Ventas por categoría', tipo: 'moneda' as const, puntos: [...porCategoria.entries()].map(([x, y]) => ({ x, y })) }],
+    };
+  }
+
+  // ── Compras (RF-REP-04) ─────────────────────────────────────────
+
+  private whereCompras({ sucursalId, desde, hasta }: P): Prisma.compraWhereInput {
+    return { sucursal_id: sucursalId, estado: 'REGISTRADA', fecha_emision: { gte: new Date(`${desde}T00:00:00Z`), lte: new Date(`${hasta}T00:00:00Z`) } };
+  }
+
+  /** Compras registradas (las anuladas no cuentan), con su equivalente en soles al tipo de cambio del documento. */
+  private async compras(p: P) {
+    const filas = await this.prisma.compra.findMany({
+      where: this.whereCompras(p),
+      orderBy: [{ fecha_emision: 'asc' }, { id: 'asc' }],
+      include: { proveedor: { select: { razon_social: true, numero_documento: true } }, tipo_comprobante: { select: { descripcion: true } }, moneda: { select: { codigo_iso: true } } },
+    });
+    const out = filas.map((x) => {
+      const tc = x.moneda.codigo_iso === 'PEN' ? 1 : num(x.tipo_cambio);
+      return {
+        fecha: x.fecha_emision.toISOString().slice(0, 10),
+        documento: `${x.serie}-${x.numero}`,
+        tipo: x.tipo_comprobante.descripcion,
+        proveedor: x.proveedor.razon_social,
+        ruc: x.proveedor.numero_documento,
+        moneda: x.moneda.codigo_iso,
+        tipoCambio: tc,
+        base: r2(num(x.subtotal) * tc),
+        igv: r2(num(x.igv) * tc),
+        total: r2(num(x.total) * tc),
+      };
+    });
+    const suma = (k: 'base' | 'igv' | 'total') => r2(out.reduce((acc, x) => acc + x[k], 0));
+    const porDia = new Map<string, number>();
+    for (let d = p.desde; d <= p.hasta; d = sumarDias(d, 1)) porDia.set(d, 0);
+    for (const x of out) porDia.set(x.fecha, r2((porDia.get(x.fecha) ?? 0) + x.total));
+    const porProveedor = new Map<string, { total: number; documentos: number }>();
+    for (const x of out) {
+      const a = porProveedor.get(x.proveedor) ?? { total: 0, documentos: 0 };
+      porProveedor.set(x.proveedor, { total: r2(a.total + x.total), documentos: a.documentos + 1 });
+    }
+    const proveedores = [...porProveedor.entries()].sort((a, b) => b[1].total - a[1].total);
+    const total = suma('total');
+    return {
+      columnas: [
+        c('Fecha', 'fecha', 'fecha'), c('Documento', 'documento'), c('Tipo', 'tipo'), c('Proveedor', 'proveedor'), c('RUC / Doc.', 'ruc'), c('Moneda', 'moneda'),
+        c('T. cambio', 'tipoCambio', 'numero'), c('Base S/', 'base', 'moneda'), c('IGV S/', 'igv', 'moneda'), c('Total S/', 'total', 'moneda'),
+      ],
+      filas: out,
+      totales: { fecha: 'Total', base: suma('base'), igv: suma('igv'), total },
+      tarjetas: [
+        { etiqueta: 'Total comprado', valor: total, tipo: 'moneda' as const },
+        { etiqueta: 'Documentos', valor: out.length, tipo: 'numero' as const },
+        { etiqueta: 'IGV de compras (crédito fiscal)', valor: suma('igv'), tipo: 'moneda' as const },
+        { etiqueta: 'Proveedores', valor: porProveedor.size, tipo: 'numero' as const },
+      ],
+      series: [{ nombre: 'Compras por día', tipo: 'moneda' as const, puntos: [...porDia.entries()].map(([x, y]) => ({ x, y })) }],
+      secciones: [{
+        titulo: 'Por proveedor',
+        columnas: [c('Proveedor', 'proveedor'), c('Documentos', 'documentos', 'numero'), c('Total S/', 'total', 'moneda')],
+        filas: proveedores.map(([proveedor, v]) => ({ proveedor, documentos: v.documentos, total: v.total })),
+        totales: { proveedor: 'Total', documentos: out.length, total },
+      }],
+    };
+  }
+
+  private async comprasDetalle(p: P) {
+    const filas = await this.prisma.compra_detalle.findMany({
+      where: { compra: this.whereCompras(p) },
+      orderBy: [{ compra: { fecha_emision: 'asc' } }, { compra_id: 'asc' }, { id: 'asc' }],
+      include: {
+        compra: { select: { serie: true, numero: true, fecha_emision: true, tipo_cambio: true, moneda: { select: { codigo_iso: true } }, proveedor: { select: { razon_social: true } } } },
+        producto: { select: { codigo: true, nombre: true, categoria: { select: { nombre: true } } } },
+        tipo_afectacion_igv: { select: { descripcion: true } },
+      },
+    });
+    const out = filas.map((d) => {
+      const tc = d.compra.moneda.codigo_iso === 'PEN' ? 1 : num(d.compra.tipo_cambio);
+      return {
+        fecha: d.compra.fecha_emision.toISOString().slice(0, 10),
+        documento: `${d.compra.serie}-${d.compra.numero}`,
+        proveedor: d.compra.proveedor.razon_social,
+        codigo: d.producto.codigo,
+        producto: d.producto.nombre,
+        categoria: d.producto.categoria.nombre,
+        afectacion: d.tipo_afectacion_igv.descripcion,
+        cantidad: num(d.cantidad),
+        costo: Math.round(num(d.costo_unitario) * tc * 10_000) / 10_000,
+        base: r2(num(d.subtotal) * tc),
+        igv: r2(num(d.igv) * tc),
+        total: r2((num(d.subtotal) + num(d.igv)) * tc),
+      };
+    });
+    const porCategoria = new Map<string, number>();
+    for (const x of out) porCategoria.set(x.categoria, r2((porCategoria.get(x.categoria) ?? 0) + x.total));
+    return {
+      columnas: [
+        c('Fecha', 'fecha', 'fecha'), c('Documento', 'documento'), c('Proveedor', 'proveedor'), c('Código', 'codigo'), c('Producto', 'producto'), c('Categoría', 'categoria'),
+        c('Afectación', 'afectacion'), c('Cantidad', 'cantidad', 'numero'), c('Costo unit. S/', 'costo', 'moneda'), c('Base S/', 'base', 'moneda'), c('IGV S/', 'igv', 'moneda'), c('Total S/', 'total', 'moneda'),
+      ],
+      filas: out,
+      totales: { fecha: 'Total', base: r2(out.reduce((s, x) => s + x.base, 0)), igv: r2(out.reduce((s, x) => s + x.igv, 0)), total: r2(out.reduce((s, x) => s + x.total, 0)) },
+      series: [{ nombre: 'Compras por categoría', tipo: 'moneda' as const, puntos: [...porCategoria.entries()].map(([x, y]) => ({ x, y })) }],
+    };
+  }
+
+  // ── Registro de ventas (formato 14.1) ───────────────────────────
+
+  /**
+   * Registro de ventas e ingresos de toda la empresa (es por RUC, no por sucursal), con las columnas del formato 14.1.
+   * Con el SIRE, SUNAT arma la propuesta a partir de los comprobantes electrónicos enviados: este registro sirve para
+   * cuadrarla antes de aceptarla. Los comprobantes internos no van; los anulados van con importes en cero; las notas
+   * de crédito, en negativo y con el comprobante que modifican.
+   */
+  private async registroVentas({ sucursalId, desde, hasta }: P) {
+    const { empresa_id } = await this.prisma.sucursal.findUniqueOrThrow({ where: { id: sucursalId }, select: { empresa_id: true } });
+    const filas = await this.prisma.comprobante.findMany({
+      where: {
+        sucursal: { empresa_id },
+        fecha_emision: { gte: new Date(`${desde}T00:00:00Z`), lte: new Date(`${hasta}T00:00:00Z`) },
+        estado_sunat: { not: 'RECHAZADO' },
+        tipo_comprobante: { envia_sunat: true, codigo_sunat: { not: null } },
+      },
+      orderBy: [{ fecha_emision: 'asc' }, { serie: 'asc' }, { numero: 'asc' }],
+      include: {
+        tipo_comprobante: { select: { codigo: true, codigo_sunat: true } },
+        moneda: { select: { codigo_iso: true } },
+        sucursal: { select: { codigo_establecimiento: true } },
+        comprobante_ref: { select: { serie: true, numero: true, fecha_emision: true, tipo_comprobante: { select: { codigo_sunat: true } } } },
+      },
+    });
+    const out = filas.map((x, i) => {
+      const anulado = x.estado_sunat === 'ANULADO';
+      const s = anulado ? 0 : x.tipo_comprobante.codigo === 'NOTA_CREDITO' ? -1 : 1;
+      const f = x.fecha_emision.toISOString().slice(0, 10);
+      return {
+        periodo: `${f.slice(0, 4)}${f.slice(5, 7)}00`,
+        correlativo: i + 1,
+        fecha: f,
+        vencimiento: x.fecha_vencimiento?.toISOString().slice(0, 10) ?? null,
+        tipoCp: x.tipo_comprobante.codigo_sunat!,
+        serie: x.serie,
+        numero: x.numero,
+        tipoDoc: x.cliente_tipo_doc,
+        numDoc: x.cliente_num_doc,
+        cliente: x.cliente_nombre,
+        exportacion: s * num(x.total_exportacion),
+        gravada: s * r2(num(x.total_gravada) + num(x.descuento_global)),
+        descuentoBase: s * num(x.descuento_global),
+        igv: s * r2(num(x.total_igv) + num(x.descuento_igv)),
+        descuentoIgv: s * num(x.descuento_igv),
+        exonerada: s * num(x.total_exonerada),
+        inafecta: s * num(x.total_inafecta),
+        icbper: s * num(x.total_icbper),
+        total: s * num(x.total),
+        moneda: x.moneda.codigo_iso,
+        tipoCambio: num(x.tipo_cambio),
+        refFecha: x.comprobante_ref?.fecha_emision.toISOString().slice(0, 10) ?? null,
+        refTipo: x.comprobante_ref?.tipo_comprobante.codigo_sunat ?? null,
+        refSerie: x.comprobante_ref?.serie ?? null,
+        refNumero: x.comprobante_ref?.numero ?? null,
+        establecimiento: x.sucursal.codigo_establecimiento,
+        estado: anulado ? 'Anulado' : x.estado_sunat === 'ACEPTADO' ? 'Aceptado' : 'Por enviar a SUNAT',
+      };
+    });
+    const suma = (k: 'exportacion' | 'gravada' | 'descuentoBase' | 'igv' | 'descuentoIgv' | 'exonerada' | 'inafecta' | 'icbper' | 'total') => r2(out.reduce((acc, x) => acc + x[k], 0));
+    const pendientes = out.filter((x) => x.estado === 'Por enviar a SUNAT').length;
+    return {
+      filtros: [{ etiqueta: 'Alcance', valor: 'Toda la empresa (RUC)' }],
+      columnas: [
+        c('Periodo', 'periodo'), c('Correlativo', 'correlativo', 'numero'), c('Fecha emisión', 'fecha', 'fecha'), c('Vencimiento', 'vencimiento', 'fecha'),
+        c('Tipo CP', 'tipoCp'), c('Serie', 'serie'), c('Número', 'numero', 'numero'), c('Tipo doc.', 'tipoDoc'), c('Nº doc.', 'numDoc'), c('Cliente', 'cliente'),
+        c('Exportación', 'exportacion', 'moneda'), c('Base gravada', 'gravada', 'moneda'), c('Dscto. base', 'descuentoBase', 'moneda'), c('IGV', 'igv', 'moneda'), c('Dscto. IGV', 'descuentoIgv', 'moneda'),
+        c('Exonerada', 'exonerada', 'moneda'), c('Inafecta', 'inafecta', 'moneda'), c('ICBPER', 'icbper', 'moneda'), c('Total', 'total', 'moneda'),
+        c('Moneda', 'moneda'), c('T. cambio', 'tipoCambio', 'numero'),
+        c('Ref. fecha', 'refFecha', 'fecha'), c('Ref. tipo', 'refTipo'), c('Ref. serie', 'refSerie'), c('Ref. número', 'refNumero', 'numero'),
+        c('Establecimiento', 'establecimiento'), c('Estado', 'estado'),
+      ],
+      filas: out,
+      totales: {
+        periodo: 'Total', exportacion: suma('exportacion'), gravada: suma('gravada'), descuentoBase: suma('descuentoBase'), igv: suma('igv'), descuentoIgv: suma('descuentoIgv'),
+        exonerada: suma('exonerada'), inafecta: suma('inafecta'), icbper: suma('icbper'), total: suma('total'),
+      },
+      tarjetas: [
+        { etiqueta: 'Base imponible neta', valor: r2(suma('gravada') - suma('descuentoBase')), tipo: 'moneda' as const },
+        { etiqueta: 'IGV neto', valor: r2(suma('igv') - suma('descuentoIgv')), tipo: 'moneda' as const },
+        { etiqueta: 'Exportación', valor: suma('exportacion'), tipo: 'moneda' as const },
+        { etiqueta: 'Por enviar a SUNAT', valor: pendientes, tipo: 'numero' as const },
+      ],
     };
   }
 

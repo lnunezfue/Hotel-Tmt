@@ -18,10 +18,14 @@ export class ComprobantesService {
         sucursal: { include: { empresa: true } },
         usuario: { select: { nombres: true, apellidos: true } },
         reserva: { select: { codigo: true } },
+        motivo_nota: true,
+        comprobante_ref: { include: { tipo_comprobante: true } },
+        comprobante_comprobante_ref_id_inversa: { include: { tipo_comprobante: true }, orderBy: { id: 'asc' } },
       },
     });
     if (!c) throw new NotFoundException('El comprobante no existe en tu sucursal');
     const e = c.sucursal.empresa;
+    const num = (x: { serie: string; numero: number }) => `${x.serie}-${String(x.numero).padStart(8, '0')}`;
     return {
       id: Number(c.id),
       tipo: c.tipo_comprobante.codigo,
@@ -43,6 +47,14 @@ export class ComprobantesService {
       estadoSunat: c.estado_sunat,
       reserva: c.reserva?.codigo ?? null,
       cajero: `${c.usuario.nombres} ${c.usuario.apellidos}`,
+      tipoOperacion: c.tipo_operacion,
+      exportacion: c.total_exportacion.toFixed(2),
+      observaciones: c.observaciones,
+      // NC/ND: el comprobante que modifica, su motivo (catálogo 09/10) y el sustento
+      referencia: c.comprobante_ref
+        ? { id: Number(c.comprobante_ref.id), tipo: c.comprobante_ref.tipo_comprobante.codigo, tipoDescripcion: c.comprobante_ref.tipo_comprobante.descripcion, numero: num(c.comprobante_ref), fecha: c.comprobante_ref.fecha_emision.toISOString().slice(0, 10), motivoCodigo: c.motivo_nota?.codigo_sunat ?? null, motivo: c.motivo_nota?.descripcion ?? null, sustento: c.sustento_nota }
+        : null,
+      notas: c.comprobante_comprobante_ref_id_inversa.map((n) => ({ id: Number(n.id), tipo: n.tipo_comprobante.codigo, numero: num(n), total: n.total.toFixed(2), estadoSunat: n.estado_sunat })),
     };
   }
 
@@ -53,6 +65,8 @@ export class ComprobantesService {
       include: {
         tipo_comprobante: true,
         moneda: true,
+        motivo_nota: true,
+        comprobante_ref: { include: { tipo_comprobante: true } },
         sucursal: { include: { empresa: true } },
         comprobante_detalle: { orderBy: { item: 'asc' }, include: { tipo_afectacion_igv: true } },
       },
@@ -81,11 +95,15 @@ export class ComprobantesService {
           gravada: Number(c.total_gravada),
           exonerada: Number(c.total_exonerada),
           inafecta: Number(c.total_inafecta),
+          exportacion: Number(c.total_exportacion),
           igv: Number(c.total_igv),
           descuentoBase: Number(c.descuento_global),
           descuentoIgv: Number(c.descuento_igv),
           total: Number(c.total),
         },
+        referencia: c.comprobante_ref
+          ? { tipo: c.comprobante_ref.tipo_comprobante.codigo, serie: c.comprobante_ref.serie, numero: c.comprobante_ref.numero, motivo: c.motivo_nota?.codigo_sunat ?? '', sustento: c.sustento_nota ?? '' }
+          : null,
       });
     } catch (e) {
       if (e instanceof EstructuraComprobanteError) throw new ConflictException(e.message);
@@ -130,7 +148,8 @@ export class ComprobantesService {
       truncado: filas.length === 1000,
       resumen: {
         cantidad: validos.reduce((s, t) => s + t._count._all, 0),
-        total: validos.reduce((s, t) => s + Number(t._sum.total ?? 0), 0).toFixed(2),
+        // Las notas de crédito restan (como en vw_ventas)
+        total: validos.reduce((s, t) => s + (tipos.find((x) => x.id === t.tipo_comprobante_id)?.codigo === 'NOTA_CREDITO' ? -1 : 1) * Number(t._sum.total ?? 0), 0).toFixed(2),
         porTipo: tipos.map((t) => {
           const de = validos.filter((x) => x.tipo_comprobante_id === t.id);
           return { codigo: t.codigo, nombre: t.descripcion, cantidad: de.reduce((s, x) => s + x._count._all, 0), total: de.reduce((s, x) => s + Number(x._sum.total ?? 0), 0).toFixed(2) };

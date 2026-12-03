@@ -11,8 +11,11 @@ export interface DatosEmision {
   tipo: TipoEmitible;
   serieId?: number;
   cliente: { id: bigint; numero_documento: string; nombre_completo: string | null; razon_social: string | null; direccion: string | null; tipo_documento: { codigo_sunat: string } };
-  lineas: LineaCuenta[];
-  totales: ReturnType<typeof totalesComprobante>;
+  /** Con `afectacion` '40' la línea es exportación (sin IGV); sin ella, gravada. */
+  lineas: Array<LineaCuenta & { afectacion?: '10' | '40' }>;
+  totales: ReturnType<typeof totalesComprobante> & { exportacion?: string };
+  /** Exportación de hospedaje a no domiciliados: tipo de operación 0202 y la leyenda del DL 919. */
+  exportacion?: { observacion: string } | null;
   descuentoMotivo?: string | null;
   estanciaId?: bigint | null;
   reservaId?: bigint | null;
@@ -30,7 +33,7 @@ export async function crearComprobante(tx: Tx, series: SeriesService, d: DatosEm
     tx.tipo_comprobante.findUniqueOrThrow({ where: { codigo: d.tipo } }),
     tx.moneda.findUniqueOrThrow({ where: { codigo_iso: 'PEN' } }),
     tx.unidad_medida.findMany({ where: { codigo_sunat: { in: ['ZZ', 'NIU'] } } }),
-    tx.tipo_afectacion_igv.findFirstOrThrow({ where: { codigo_sunat: '10' } }),
+    tx.tipo_afectacion_igv.findMany({ where: { codigo_sunat: { in: ['10', '40'] } } }),
   ]);
   const umServicio = um.find((u) => u.codigo_sunat === 'ZZ')!.id;
   const umBien = um.find((u) => u.codigo_sunat === 'NIU')!.id;
@@ -49,12 +52,14 @@ export async function crearComprobante(tx: Tx, series: SeriesService, d: DatosEm
       total_gravada: new Prisma.Decimal(d.totales.gravada), total_igv: new Prisma.Decimal(d.totales.igv), total: new Prisma.Decimal(d.totales.total),
       descuento_global: new Prisma.Decimal(d.totales.descuentoBase), descuento_igv: new Prisma.Decimal(d.totales.descuentoIgv), descuento_motivo: d.descuentoMotivo ?? null,
       monto_letras: montoEnLetras(d.totales.total), usuario_id: d.usuarioId,
+      tipo_operacion: d.exportacion ? '0202' : '0101', total_exportacion: new Prisma.Decimal(d.totales.exportacion ?? '0.00'), observaciones: d.exportacion?.observacion ?? null,
       comprobante_detalle: {
         create: d.lineas.map((l, i) => {
-          const des = desglosarIgv(aCentimos(l.total));
+          const exporta = l.afectacion === '40';
+          const des = exporta ? { valorVenta: aCentimos(l.total), igv: 0 } : desglosarIgv(aCentimos(l.total));
           return {
             item: i + 1, producto_id: l.productoId ?? null, estancia_id: l.estanciaId ? BigInt(l.estanciaId) : null, descripcion: l.descripcion,
-            unidad_medida_id: l.tipo === 'HOSPEDAJE' ? umServicio : umBien, tipo_afectacion_igv_id: afecto.id, cantidad: new Prisma.Decimal(l.cantidad),
+            unidad_medida_id: l.tipo === 'HOSPEDAJE' ? umServicio : umBien, tipo_afectacion_igv_id: afecto.find((a) => a.codigo_sunat === (exporta ? '40' : '10'))!.id, cantidad: new Prisma.Decimal(l.cantidad),
             valor_unitario: new Prisma.Decimal((des.valorVenta / 100 / l.cantidad).toFixed(4)), precio_unitario: new Prisma.Decimal(l.precioUnitario),
             valor_venta: new Prisma.Decimal(aSoles(des.valorVenta)), igv: new Prisma.Decimal(aSoles(des.igv)), total: new Prisma.Decimal(l.total),
           };

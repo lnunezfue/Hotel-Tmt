@@ -219,51 +219,59 @@ model cliente {
 }
 
 model compra {
-  id                  BigInt           @id @default(autoincrement()) @db.UnsignedBigInt
-  sucursal_id         Int              @db.UnsignedInt
-  proveedor_id        Int              @db.UnsignedInt
-  tipo_comprobante_id Int              @db.UnsignedTinyInt
-  serie               String           @db.VarChar(4)
-  numero              String           @db.VarChar(10)
-  fecha_emision       DateTime         @db.Date
-  fecha_registro      DateTime         @default(now()) @db.DateTime(0)
-  moneda_id           Int              @db.UnsignedTinyInt
-  tipo_cambio         Decimal          @default(1.0000) @db.Decimal(10, 4)
-  subtotal            Decimal          @default(0.00) @db.Decimal(14, 2)
-  igv                 Decimal          @default(0.00) @db.Decimal(14, 2)
-  total               Decimal          @default(0.00) @db.Decimal(14, 2)
-  guia_remision       String?          @db.VarChar(20)
-  estado              compra_estado    @default(REGISTRADA)
-  observaciones       String?          @db.VarChar(500)
-  usuario_id          Int              @db.UnsignedInt
-  created_at          DateTime         @default(now()) @db.Timestamp(0)
-  updated_at          DateTime         @default(now()) @db.Timestamp(0)
-  moneda              moneda           @relation(fields: [moneda_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "fk_compra_moneda")
-  proveedor           proveedor        @relation(fields: [proveedor_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "fk_compra_proveedor")
-  sucursal            sucursal         @relation(fields: [sucursal_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "fk_compra_sucursal")
-  tipo_comprobante    tipo_comprobante @relation(fields: [tipo_comprobante_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "fk_compra_tcomp")
-  usuario             usuario          @relation(fields: [usuario_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "fk_compra_usuario")
-  compra_detalle      compra_detalle[]
+  id                   BigInt           @id @default(autoincrement()) @db.UnsignedBigInt
+  sucursal_id          Int              @db.UnsignedInt
+  proveedor_id         Int              @db.UnsignedInt
+  tipo_comprobante_id  Int              @db.UnsignedTinyInt
+  serie                String           @db.VarChar(4)
+  numero               String           @db.VarChar(10)
+  fecha_emision        DateTime         @db.Date
+  fecha_registro       DateTime         @default(now()) @db.DateTime(0)
+  moneda_id            Int              @db.UnsignedTinyInt
+  tipo_cambio          Decimal          @default(1.0000) @db.Decimal(10, 4)
+  subtotal             Decimal          @default(0.00) @db.Decimal(14, 2)
+  igv                  Decimal          @default(0.00) @db.Decimal(14, 2)
+  total                Decimal          @default(0.00) @db.Decimal(14, 2)
+  guia_remision        String?          @db.VarChar(20)
+  estado               compra_estado    @default(REGISTRADA)
+  observaciones        String?          @db.VarChar(500)
+  motivo_anulacion     String?          @db.VarChar(250)
+  usuario_anulacion_id Int?             @db.UnsignedInt
+  anulada_at           DateTime?        @db.DateTime(0)
+  usuario_id           Int              @db.UnsignedInt
+  created_at           DateTime         @default(now()) @db.Timestamp(0)
+  updated_at           DateTime         @default(now()) @db.Timestamp(0)
+  moneda               moneda           @relation(fields: [moneda_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "fk_compra_moneda")
+  proveedor            proveedor        @relation(fields: [proveedor_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "fk_compra_proveedor")
+  sucursal             sucursal         @relation(fields: [sucursal_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "fk_compra_sucursal")
+  tipo_comprobante     tipo_comprobante @relation(fields: [tipo_comprobante_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "fk_compra_tcomp")
+  usuario_anulacion    usuario?         @relation("compra_usuario_anulacion_id", fields: [usuario_anulacion_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "fk_compra_uanul")
+  usuario              usuario          @relation("compra_usuario_id", fields: [usuario_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "fk_compra_usuario")
+  compra_detalle       compra_detalle[]
 
   @@unique([proveedor_id, tipo_comprobante_id, serie, numero], map: "uk_compra_doc")
   @@index([moneda_id], map: "fk_compra_moneda")
   @@index([usuario_id], map: "fk_compra_usuario")
   @@index([sucursal_id, fecha_emision], map: "ix_compra_fecha")
   @@index([tipo_comprobante_id], map: "ix_compra_tcomp")
+  @@index([usuario_anulacion_id], map: "ix_compra_uanul")
 }
 
 model compra_detalle {
-  id                    BigInt                  @id @default(autoincrement()) @db.UnsignedBigInt
-  compra_id             BigInt                  @db.UnsignedBigInt
-  producto_id           Int                     @db.UnsignedInt
-  cantidad              Decimal                 @db.Decimal(12, 3)
-  costo_unitario        Decimal                 @db.Decimal(14, 4)
-  igv                   Decimal                 @default(0.00) @db.Decimal(14, 2)
-  subtotal              Decimal                 @db.Decimal(14, 2)
-  compra                compra                  @relation(fields: [compra_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_cd_compra")
-  producto              producto                @relation(fields: [producto_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "fk_cd_producto")
-  movimiento_inventario movimiento_inventario[]
+  id                     BigInt                  @id @default(autoincrement()) @db.UnsignedBigInt
+  compra_id              BigInt                  @db.UnsignedBigInt
+  producto_id            Int                     @db.UnsignedInt
+  tipo_afectacion_igv_id Int                     @db.UnsignedTinyInt
+  cantidad               Decimal                 @db.Decimal(12, 3)
+  costo_unitario         Decimal                 @db.Decimal(14, 4)
+  igv                    Decimal                 @default(0.00) @db.Decimal(14, 2)
+  subtotal               Decimal                 @db.Decimal(14, 2)
+  tipo_afectacion_igv    tipo_afectacion_igv     @relation(fields: [tipo_afectacion_igv_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "fk_cd_afec")
+  compra                 compra                  @relation(fields: [compra_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_cd_compra")
+  producto               producto                @relation(fields: [producto_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "fk_cd_producto")
+  movimiento_inventario  movimiento_inventario[]
 
+  @@index([tipo_afectacion_igv_id], map: "ix_cd_afec")
   @@index([compra_id], map: "ix_cd_compra")
   @@index([producto_id], map: "ix_cd_producto")
 }
@@ -273,6 +281,7 @@ model comprobante {
   sucursal_id                            Int                      @db.UnsignedInt
   serie_id                               Int                      @db.UnsignedInt
   tipo_comprobante_id                    Int                      @db.UnsignedTinyInt
+  tipo_operacion                         String                   @default("0101") @db.Char(4)
   serie                                  String                   @db.Char(4)
   numero                                 Int                      @db.UnsignedInt
   fecha_emision                          DateTime                 @db.Date
@@ -296,6 +305,7 @@ model comprobante {
   total_gravada                          Decimal                  @default(0.00) @db.Decimal(14, 2)
   total_exonerada                        Decimal                  @default(0.00) @db.Decimal(14, 2)
   total_inafecta                         Decimal                  @default(0.00) @db.Decimal(14, 2)
+  total_exportacion                      Decimal                  @default(0.00) @db.Decimal(14, 2)
   total_gratuita                         Decimal                  @default(0.00) @db.Decimal(14, 2)
   descuento_global                       Decimal                  @default(0.00) @db.Decimal(14, 2)
   descuento_igv                          Decimal                  @default(0.00) @db.Decimal(14, 2)
@@ -367,6 +377,7 @@ model comprobante_detalle {
   id                     BigInt                  @id @default(autoincrement()) @db.UnsignedBigInt
   comprobante_id         BigInt                  @db.UnsignedBigInt
   item                   Int                     @db.UnsignedSmallInt
+  item_ref               Int?                    @db.UnsignedSmallInt
   producto_id            Int?                    @db.UnsignedInt
   estancia_id            BigInt?                 @db.UnsignedBigInt
   descripcion            String                  @db.VarChar(500)
@@ -506,6 +517,8 @@ model estancia {
   destino               String?               @db.VarChar(100)
   motivo_viaje          String?               @db.VarChar(60)
   placa_vehiculo        String?               @db.VarChar(10)
+  tam_numero            String?               @db.VarChar(20)
+  fecha_ingreso_pais    DateTime?             @db.Date
   estado                estancia_estado       @default(ACTIVA)
   usuario_checkin_id    Int                   @db.UnsignedInt
   usuario_checkout_id   Int?                  @db.UnsignedInt
@@ -535,21 +548,22 @@ model estancia {
 }
 
 model estancia_cargo {
-  id              BigInt       @id @default(autoincrement()) @db.UnsignedBigInt
-  estancia_id     BigInt       @db.UnsignedBigInt
-  producto_id     Int?         @db.UnsignedInt
-  descripcion     String       @db.VarChar(200)
-  cantidad        Decimal      @default(1.00) @db.Decimal(10, 2)
-  precio_unitario Decimal      @db.Decimal(14, 2)
-  total           Decimal?     @db.Decimal(14, 2) /// columna generada por la BD (solo lectura)
-  anulado         Boolean      @default(false) @db.TinyInt
-  comprobante_id  BigInt?      @db.UnsignedBigInt
-  usuario_id      Int          @db.UnsignedInt
-  created_at      DateTime     @default(now()) @db.Timestamp(0)
-  comprobante     comprobante? @relation(fields: [comprobante_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "fk_ecargo_comprobante")
-  estancia        estancia     @relation(fields: [estancia_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "fk_ec_estancia")
-  producto        producto?    @relation(fields: [producto_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "fk_ec_producto")
-  usuario         usuario      @relation(fields: [usuario_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "fk_ec_usuario")
+  id                    BigInt                  @id @default(autoincrement()) @db.UnsignedBigInt
+  estancia_id           BigInt                  @db.UnsignedBigInt
+  producto_id           Int?                    @db.UnsignedInt
+  descripcion           String                  @db.VarChar(200)
+  cantidad              Decimal                 @default(1.00) @db.Decimal(10, 2)
+  precio_unitario       Decimal                 @db.Decimal(14, 2)
+  total                 Decimal?                @db.Decimal(14, 2) /// columna generada por la BD (solo lectura)
+  anulado               Boolean                 @default(false) @db.TinyInt
+  comprobante_id        BigInt?                 @db.UnsignedBigInt
+  usuario_id            Int                     @db.UnsignedInt
+  created_at            DateTime                @default(now()) @db.Timestamp(0)
+  comprobante           comprobante?            @relation(fields: [comprobante_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "fk_ecargo_comprobante")
+  estancia              estancia                @relation(fields: [estancia_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "fk_ec_estancia")
+  producto              producto?               @relation(fields: [producto_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "fk_ec_producto")
+  usuario               usuario                 @relation(fields: [usuario_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "fk_ec_usuario")
+  movimiento_inventario movimiento_inventario[]
 
   @@index([comprobante_id], map: "fk_ecargo_comprobante")
   @@index([estancia_id], map: "ix_ec_estancia")
@@ -726,28 +740,35 @@ model motivo_nota {
 }
 
 model movimiento_inventario {
-  id                     BigInt               @id @default(autoincrement()) @db.UnsignedBigInt
-  sucursal_id            Int                  @db.UnsignedInt
-  producto_id            Int                  @db.UnsignedInt
-  concepto_movimiento_id Int                  @db.UnsignedSmallInt
-  cantidad               Decimal              @db.Decimal(12, 3)
-  costo_unitario         Decimal              @default(0.0000) @db.Decimal(14, 4)
-  compra_detalle_id      BigInt?              @db.UnsignedBigInt
-  comprobante_detalle_id BigInt?              @db.UnsignedBigInt
-  observacion            String?              @db.VarChar(200)
-  usuario_id             Int                  @db.UnsignedInt
-  fecha_hora             DateTime             @default(now()) @db.DateTime(0)
-  compra_detalle         compra_detalle?      @relation(fields: [compra_detalle_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "fk_mi_cd")
-  concepto_movimiento    concepto_movimiento  @relation(fields: [concepto_movimiento_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "fk_mi_concepto")
-  producto               producto             @relation(fields: [producto_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "fk_mi_producto")
-  sucursal               sucursal             @relation(fields: [sucursal_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "fk_mi_sucursal")
-  usuario                usuario              @relation(fields: [usuario_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "fk_mi_usuario")
-  comprobante_detalle    comprobante_detalle? @relation(fields: [comprobante_detalle_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "fk_mi_vd")
+  id                                              BigInt                  @id @default(autoincrement()) @db.UnsignedBigInt
+  sucursal_id                                     Int                     @db.UnsignedInt
+  producto_id                                     Int                     @db.UnsignedInt
+  concepto_movimiento_id                          Int                     @db.UnsignedSmallInt
+  cantidad                                        Decimal                 @db.Decimal(12, 3)
+  costo_unitario                                  Decimal                 @default(0.0000) @db.Decimal(14, 4)
+  compra_detalle_id                               BigInt?                 @db.UnsignedBigInt
+  comprobante_detalle_id                          BigInt?                 @db.UnsignedBigInt
+  estancia_cargo_id                               BigInt?                 @db.UnsignedBigInt
+  movimiento_par_id                               BigInt?                 @db.UnsignedBigInt
+  observacion                                     String?                 @db.VarChar(200)
+  usuario_id                                      Int                     @db.UnsignedInt
+  fecha_hora                                      DateTime                @default(now()) @db.DateTime(0)
+  estancia_cargo                                  estancia_cargo?         @relation(fields: [estancia_cargo_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "fk_mi_cargo")
+  compra_detalle                                  compra_detalle?         @relation(fields: [compra_detalle_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "fk_mi_cd")
+  concepto_movimiento                             concepto_movimiento     @relation(fields: [concepto_movimiento_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "fk_mi_concepto")
+  movimiento_par                                  movimiento_inventario?  @relation("movimiento_inventario_movimiento_par_id", fields: [movimiento_par_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "fk_mi_par")
+  producto                                        producto                @relation(fields: [producto_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "fk_mi_producto")
+  sucursal                                        sucursal                @relation(fields: [sucursal_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "fk_mi_sucursal")
+  usuario                                         usuario                 @relation(fields: [usuario_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "fk_mi_usuario")
+  comprobante_detalle                             comprobante_detalle?    @relation(fields: [comprobante_detalle_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "fk_mi_vd")
+  movimiento_inventario_movimiento_par_id_inversa movimiento_inventario[] @relation("movimiento_inventario_movimiento_par_id")
 
   @@index([usuario_id], map: "fk_mi_usuario")
+  @@index([estancia_cargo_id], map: "ix_mi_cargo")
   @@index([compra_detalle_id], map: "ix_mi_cd")
   @@index([concepto_movimiento_id], map: "ix_mi_concepto")
   @@index([sucursal_id, producto_id, fecha_hora], map: "ix_mi_kardex")
+  @@index([movimiento_par_id], map: "ix_mi_par")
   @@index([producto_id], map: "ix_mi_producto")
   @@index([comprobante_detalle_id], map: "ix_mi_vd")
 }
@@ -1104,6 +1125,7 @@ model tipo_afectacion_igv {
   descripcion         String                    @db.VarChar(100)
   grupo               tipo_afectacion_igv_grupo
   activo              Boolean                   @default(true) @db.TinyInt
+  compra_detalle      compra_detalle[]
   comprobante_detalle comprobante_detalle[]
   producto            producto[]
 }
@@ -1218,7 +1240,8 @@ model usuario {
   caja_movimiento                caja_movimiento[]
   caja_sesion_revisado_por       caja_sesion[]                 @relation("caja_sesion_revisado_por")
   caja_sesion_usuario_id         caja_sesion[]                 @relation("caja_sesion_usuario_id")
-  compra                         compra[]
+  compra_usuario_anulacion_id    compra[]                      @relation("compra_usuario_anulacion_id")
+  compra_usuario_id              compra[]                      @relation("compra_usuario_id")
   comprobante                    comprobante[]
   estancia_usuario_checkin_id    estancia[]                    @relation("estancia_usuario_checkin_id")
   estancia_usuario_checkout_id   estancia[]                    @relation("estancia_usuario_checkout_id")

@@ -13,6 +13,7 @@ import { FacturacionModule } from './modules/facturacion/facturacion.module';
 import { ReportesModule } from './modules/reportes/reportes.module';
 import { GerenciaModule } from './modules/gerencia/gerencia.module';
 import { VentasModule } from './modules/ventas/ventas.module';
+import { ComprasModule } from './modules/compras/compras.module';
 import { HealthController } from './health.controller';
 
 @Module({
@@ -31,6 +32,7 @@ import { HealthController } from './health.controller';
     ReportesModule,
     GerenciaModule,
     VentasModule,
+    ComprasModule,
   ],
   controllers: [HealthController],
 })

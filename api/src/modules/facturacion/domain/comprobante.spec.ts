@@ -52,7 +52,29 @@ describe('Estructura del comprobante', () => {
     expect(e.claveIdempotencia).toBe('20123456789-03-B001-15');
     expect(e.items).toHaveLength(2);
     expect(e.items[0].total).toBe(120);
-    expect(e.totales).toEqual({ gravada: 183.38, exonerada: 0, inafecta: 0, igv: 33.02, descuentoGlobal: 20, total: 216.4 });
+    expect(e.totales).toEqual({ gravada: 183.38, exonerada: 0, inafecta: 0, exportacion: 0, igv: 33.02, descuentoGlobal: 20, total: 216.4 });
+    expect(e.tipoOperacion).toBe('0101');
+    expect(e.documentoModificado).toBeUndefined();
+  });
+
+  it('nota de crédito: lleva el documento que modifica y su serie sigue la letra del origen', () => {
+    const nc: ComprobanteGuardado = { ...base, tipo: 'NOTA_CREDITO', serie: 'BC01', numero: 3, referencia: { tipo: 'BOLETA', serie: 'B001', numero: 15, motivo: '01', sustento: 'Anulación de la operación' } };
+    expect(armarComprobante(nc).documentoModificado).toEqual({ tipo: '03', serie: 'B001', numero: 15, motivo: '01', sustento: 'Anulación de la operación' });
+    expect(armarComprobante(nc).claveIdempotencia).toBe('20123456789-07-BC01-3');
+    expect(() => armarComprobante({ ...nc, serie: 'FC01' })).toThrow('debe empezar con B');
+    expect(() => armarComprobante({ ...nc, referencia: null })).toThrow('no indica');
+    expect(() => armarComprobante({ ...nc, referencia: { ...nc.referencia!, tipo: 'INTERNO' } })).toThrow('factura o una boleta');
+  });
+
+  it('exportación de servicios: factura al pasaporte, sin IGV, operación 0202', () => {
+    const exp: ComprobanteGuardado = {
+      ...base, tipo: 'FACTURA', serie: 'F001', cliente: { tipoDocumento: '7', numeroDocumento: 'X1234567', nombre: 'John Smith' },
+      lineas: [{ descripcion: 'Hospedaje', cantidad: 2, valorUnitario: 120, precioUnitario: 120, valorVenta: 240, igv: 0, total: 240, afectacionIgv: '40' }],
+      totales: { gravada: 0, exonerada: 0, inafecta: 0, exportacion: 240, igv: 0, descuentoBase: 0, descuentoIgv: 0, total: 240 },
+    };
+    expect(armarComprobante(exp)).toMatchObject({ tipoOperacion: '0202', totales: { exportacion: 240, igv: 0, total: 240 } });
+    expect(() => armarComprobante({ ...exp, totales: { ...exp.totales, exportacion: 230, inafecta: 10 } })).toThrow('no cuadra');
+    expect(() => armarComprobante({ ...exp, lineas: [{ ...exp.lineas[0], igv: 1, valorVenta: 239 }] })).toThrow('no es gravada');
   });
 
   it('rechaza lo que no cuadra o no corresponde', () => {

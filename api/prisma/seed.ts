@@ -50,7 +50,7 @@ async function main() {
     ADMINISTRADOR: permisos.map((p) => p.codigo),
     RECEPCIONISTA: ['reserva.ver', 'reserva.crear', 'reserva.cancelar', 'estancia.checkin', 'estancia.checkout', 'cliente.gestionar', 'comprobante.emitir', 'descuento.aplicar', 'caja.abrir', 'caja.cerrar', 'habitacion.cambiar_estado'],
     CAJERO: ['cliente.gestionar', 'comprobante.emitir', 'caja.abrir', 'caja.cerrar'],
-    ALMACEN: ['compra.registrar', 'reporte.ver'],
+    ALMACEN: ['compra.registrar', 'inventario.gestionar', 'reporte.ver'],
     CONTADOR: ['reporte.ver', 'comprobante.anular', 'caja.supervisar'],
     LIMPIEZA: ['habitacion.cambiar_estado'],
     GERENCIA: ['reporte.ver', 'reserva.ver'],
@@ -74,6 +74,7 @@ async function main() {
     { username: 'caja1', nombres: 'Jorge', apellidos: 'Ramos Vargas', rol: 'CAJERO', suc: [centro.id, alto.id] },
     { username: 'limpieza1', nombres: 'Rosa', apellidos: 'Huanca Choque', rol: 'LIMPIEZA', suc: [centro.id] },
     { username: 'gerencia', nombres: 'Ricardo', apellidos: 'Salinas Paredes', rol: 'GERENCIA', suc: [centro.id, alto.id] },
+    { username: 'almacen1', nombres: 'Carmen', apellidos: 'Mamani Laura', rol: 'ALMACEN', suc: [centro.id, alto.id] },
   ];
   const creados: Record<string, number> = {};
   for (const u of usuarios) {
@@ -265,7 +266,7 @@ async function main() {
   }
 
   // Consumibles de la tiendita (S-07 y observaciones de gerencia D5): catálogo general de partida, editable en
-  // Configuración → Productos. El control de stock llega con inventario (F4).
+  // Configuración → Productos. Los bienes controlan stock (S-11): entran por compra y salen al cargarlos a la habitación.
   const um = async (codigo: string) => (await prisma.unidad_medida.findFirstOrThrow({ where: { codigo_sunat: codigo } })).id;
   const gravado = (await prisma.tipo_afectacion_igv.findFirstOrThrow({ where: { codigo_sunat: '10' } })).id;
   const categoria = async (nombre: string) => (await prisma.categoria_producto.create({ data: { empresa_id: empresa.id, nombre } })).id;
@@ -288,11 +289,60 @@ async function main() {
     ['LAVANDERIA', 'Lavandería (por prenda)', 5, 'SERVICIO', catServicios],
     ['COCHERA', 'Cochera (por noche)', 10, 'SERVICIO', catServicios],
   ];
+  const costos: Record<string, number> = { AGUA625: 1.2, GASEOSA500: 1.8, CERVEZA: 4.2, JUGO: 3.5, ENERGIZANTE: 3, SNACK: 1.6, GALLETAS: 0.8, CHOCOLATE: 1.3, CARAMELOS: 1, CEPILLO: 2.8, JABON: 1, AFEITAR: 1.7, TOALLAH: 2.4 };
+  const creadosProd: Record<string, number> = {};
   for (const [codigo, nombre, precio, tipo, cat] of productos) {
-    await prisma.producto.create({
-      data: { empresa_id: empresa.id, categoria_id: cat, codigo, nombre, tipo, unidad_medida_id: await um(tipo === 'BIEN' ? 'NIU' : 'ZZ'), tipo_afectacion_igv_id: gravado, precio_venta: precio, controla_stock: false },
+    const p = await prisma.producto.create({
+      data: {
+        empresa_id: empresa.id, categoria_id: cat, codigo, nombre, tipo, unidad_medida_id: await um(tipo === 'BIEN' ? 'NIU' : 'ZZ'), tipo_afectacion_igv_id: gravado, precio_venta: precio,
+        controla_stock: tipo === 'BIEN', stock_minimo: tipo === 'BIEN' ? 12 : 0, costo_promedio: costos[codigo] ?? 0,
+      },
     });
+    creadosProd[codigo] = p.id;
   }
+  // Insumos de uso interno (precio 0: no se venden; se compran y se consumen en limpieza)
+  const catInsumos = await categoria('Insumos de limpieza');
+  const insumos: Array<[string, string, string, number, number]> = [
+    ['PAPELHIG', 'Papel higiénico (paquete x 4)', 'PK', 4.5, 10], ['DETERGENTE', 'Detergente 1 kg', 'KGM', 7.9, 5],
+    ['SHAMPOOSACHET', 'Shampoo en sachet', 'NIU', 0.4, 50], ['LEJIA', 'Lejía 1 galón', 'GLL', 9.5, 2],
+  ];
+  for (const [codigo, nombre, unidad, costo, minimo] of insumos) {
+    const p = await prisma.producto.create({
+      data: { empresa_id: empresa.id, categoria_id: catInsumos, codigo, nombre, tipo: 'BIEN', unidad_medida_id: await um(unidad), tipo_afectacion_igv_id: gravado, precio_venta: 0, controla_stock: true, stock_minimo: minimo, costo_promedio: costo },
+    });
+    creadosProd[codigo] = p.id;
+  }
+  // Inventario inicial por sucursal (ajuste positivo) y dos proveedores con una compra de ejemplo (RF-COM)
+  const concepto = async (codigo: string) => (await prisma.concepto_movimiento.findFirstOrThrow({ where: { ambito: 'INVENTARIO', codigo } })).id;
+  const ajuste = await concepto('AJUSTE_POSITIVO');
+  for (const suc of [centro, alto]) {
+    for (const [codigo, id] of Object.entries(creadosProd)) {
+      const cantidad = codigo === 'LEJIA' ? 1 : codigo === 'CERVEZA' && suc.id === alto.id ? 8 : 60; // la lejía y la cerveza del hostal, bajo el mínimo
+      await prisma.movimiento_inventario.create({
+        data: { sucursal_id: suc.id, producto_id: id, concepto_movimiento_id: ajuste, cantidad, costo_unitario: costos[codigo] ?? insumos.find((i) => i[0] === codigo)?.[3] ?? 0, usuario_id: creados.admin, observacion: 'Inventario inicial', fecha_hora: new Date(ahora - h(24 * 7)) },
+      });
+    }
+  }
+  const tdiRuc = await prisma.tipo_documento_identidad.findFirstOrThrow({ where: { abreviatura: 'RUC' } });
+  const distribuidora = await prisma.proveedor.create({ data: { empresa_id: empresa.id, tipo_documento_id: tdiRuc.id, numero_documento: '20100070970', razon_social: 'DISTRIBUIDORA DEL SUR S.A.C.', direccion: 'Av. Industrial 450, Tacna', telefono: '052 401122', contacto: 'Pedro Lazo' } });
+  await prisma.proveedor.create({ data: { empresa_id: empresa.id, tipo_documento_id: tdiRuc.id, numero_documento: '20600056728', razon_social: 'LIMPIEZA TOTAL E.I.R.L.', telefono: '952 118 440' } });
+  const fact = await prisma.tipo_comprobante.findUniqueOrThrow({ where: { codigo: 'FACTURA' } });
+  const compraConcepto = await concepto('COMPRA');
+  const lineasCompra: Array<[string, number, number]> = [['AGUA625', 48, 1.2], ['GASEOSA500', 24, 1.8], ['SNACK', 30, 1.6]];
+  const baseCompra = lineasCompra.reduce((s2, [, c, u]) => s2 + Math.round(c * u * 100), 0);
+  const igvCompra = lineasCompra.reduce((s2, [, c, u]) => s2 + Math.round(c * u * 18), 0); // suma del IGV de cada línea
+  await prisma.compra.create({
+    data: {
+      sucursal_id: centro.id, proveedor_id: distribuidora.id, tipo_comprobante_id: fact.id, serie: 'F001', numero: '4521', fecha_emision: new Date(`${fechaLima(new Date(ahora - h(48)))}T00:00:00Z`),
+      moneda_id: pen.id, subtotal: (baseCompra / 100).toFixed(2), igv: (igvCompra / 100).toFixed(2), total: ((baseCompra + igvCompra) / 100).toFixed(2), usuario_id: creados.admin,
+      compra_detalle: {
+        create: lineasCompra.map(([codigo, cantidad, costo]) => ({
+          producto_id: creadosProd[codigo], tipo_afectacion_igv_id: gravado, cantidad, costo_unitario: costo, subtotal: (Math.round(cantidad * costo * 100) / 100).toFixed(2), igv: (Math.round(cantidad * costo * 18) / 100).toFixed(2),
+          movimiento_inventario: { create: [{ sucursal_id: centro.id, producto_id: creadosProd[codigo], concepto_movimiento_id: compraConcepto, cantidad, costo_unitario: costo, usuario_id: creados.admin, observacion: 'FACTURA F001-4521', fecha_hora: new Date(ahora - h(47)) }] },
+        })),
+      },
+    },
+  });
 
   // Reservas de ejemplo para el calendario (S-06): llegadas de hoy y de los próximos días
   const hoy = fechaLima(new Date());
@@ -336,6 +386,10 @@ async function main() {
   for (const [suc, n] of [[centro.id, 1], [alto.id, 2]] as const) {
     for (const [cod, pref] of [['FACTURA', 'F'], ['BOLETA', 'B'], ['INTERNO', 'I']] as const) {
       await prisma.serie.create({ data: { sucursal_id: suc, tipo_comprobante_id: tcid(cod), serie: `${pref}00${n}` } });
+    }
+    // Notas de crédito y débito: F corrige facturas, B corrige boletas (RF-FAC-12, RF-FAC-15)
+    for (const [cod, pref] of [['NOTA_CREDITO', 'FC'], ['NOTA_CREDITO', 'BC'], ['NOTA_DEBITO', 'FD'], ['NOTA_DEBITO', 'BD']] as const) {
+      await prisma.serie.create({ data: { sucursal_id: suc, tipo_comprobante_id: tcid(cod), serie: `${pref}0${n}` } });
     }
     await prisma.caja.create({ data: { sucursal_id: suc, nombre: 'Recepción 1' } });
   }

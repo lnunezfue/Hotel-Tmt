@@ -78,7 +78,8 @@ describe('Gerencia · panel gerencial (e2e)', () => {
     const validas = todas.body.filas.filter((f: { estadoSunat: string }) => f.estadoSunat !== 'ANULADO');
     if (!todas.body.truncado) {
       expect(todas.body.resumen.cantidad).toBe(validas.length);
-      expect(Math.round(Number(todas.body.resumen.total) * 100)).toBe(validas.reduce((s: number, f: { total: string }) => s + Math.round(Number(f.total) * 100), 0));
+      // Las notas de crédito restan de lo vendido
+      expect(Math.round(Number(todas.body.resumen.total) * 100)).toBe(validas.reduce((s: number, f: { total: string; tipo: string }) => s + (f.tipo === 'NOTA_CREDITO' ? -1 : 1) * Math.round(Number(f.total) * 100), 0));
     }
     const boletas = await http().get(`/api/comprobantes/ventas?desde=${desde}&hasta=${hoy}&tipo=BOLETA`).set('Cookie', c);
     expect(boletas.body.filas.every((f: { tipo: string }) => f.tipo === 'BOLETA')).toBe(true);

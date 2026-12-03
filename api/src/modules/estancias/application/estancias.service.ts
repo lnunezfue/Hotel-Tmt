@@ -26,9 +26,11 @@ import {
 } from '../domain/cobro';
 import { SeriesService } from '../../facturacion/application/series.service';
 import { crearComprobante } from './emision';
+import { DatosIngreso, lineasExportacion, observacionExportacion, ReglaExportacionError, totalesExportacion, validarExportacion } from '../domain/exportacion';
 import { normalizarLibro, normalizarMotivoTraslado, ReglaEstadiaError, salidaExtendida, turnosAdicionales, validarExtension } from '../domain/estadia';
 import { bloquearHabitaciones, exigirNoAlojados, exigirSinCruces } from '../../hospedaje/application/cruces';
 import { esFecha, inicioDiaLima, sumarDias } from '../../hospedaje/domain/tarifa';
+import { InventarioService, traducirInventario } from '../../compras/application/inventario.service';
 
 type Tx = Prisma.TransactionClient;
 
@@ -55,10 +57,14 @@ export interface Checkout {
   /** Descuento global (RF-FAC-08); exige el permiso descuento.aplicar. */
   descuento?: DescuentoPedido;
   pagos: Array<{ metodoPagoId: number; monto: number; referencia?: string | null }>;
+  /** Exportación de hospedaje a un no domiciliado: su TAM y la fecha de ingreso al país. */
+  exportacion?: DatosIngreso;
 }
 
 function traducir(e: unknown): never {
-  if (e instanceof ReglaReservaError || e instanceof ReglaCobroError || e instanceof ReglaEstadiaError || e instanceof ReglaOperacionError) throw new BadRequestException(e.message);
+  if (e instanceof ReglaReservaError || e instanceof ReglaCobroError || e instanceof ReglaEstadiaError || e instanceof ReglaOperacionError || e instanceof ReglaExportacionError) {
+    throw new BadRequestException(e.message);
+  }
   if (e instanceof TransicionInvalidaError) throw new ConflictException(`La habitación no está lista: ${e.message}`);
   const texto = e instanceof Error ? e.message : '';
   const m = /(La habitación está ocupada[^"'\n]*|La factura requiere cliente con RUC|Serie inactiva|Serie inexistente)/.exec(texto);
@@ -77,7 +83,8 @@ const INCLUIR = {
   estancia_cargo: { where: { anulado: false }, orderBy: { created_at: 'asc' as const } },
   // Lo ya cobrado de esta estadía (cobro al ingreso o en partes); los comprobantes anulados no cuentan
   comprobante_detalle: {
-    where: { comprobante: { estado_sunat: { not: 'ANULADO' } } },
+    // Las notas de crédito y débito se vinculan a la estadía por su comprobante de origen: no son cobros
+    where: { comprobante: { estado_sunat: { not: 'ANULADO' }, tipo_comprobante: { codigo: { notIn: ['NOTA_CREDITO', 'NOTA_DEBITO'] } } } },
     select: { cantidad: true, unidad_medida: { select: { codigo_sunat: true } }, comprobante: { select: { id: true, serie: true, numero: true, total: true, reserva_id: true } } },
   },
   reserva_habitacion: { select: { reserva: { select: { id: true, codigo: true, monto_adelanto: true, cliente_id: true, comision_porcentaje: true } } } },
@@ -104,11 +111,13 @@ export class EstanciasService {
     private readonly caja: CajaService,
     private readonly series: SeriesService,
     private readonly operacion: OperacionService,
+    private readonly inventario: InventarioService,
   ) {}
 
   productos(empresaId: number) {
     return this.prisma.producto
-      .findMany({ where: { empresa_id: empresaId, activo: true, es_hospedaje: false }, orderBy: [{ categoria_id: 'asc' }, { nombre: 'asc' }], include: { categoria: { select: { nombre: true } } } })
+      // Los insumos de uso interno (precio 0) no se venden ni se cargan a la habitación
+      .findMany({ where: { empresa_id: empresaId, activo: true, es_hospedaje: false, precio_venta: { gt: 0 } }, orderBy: [{ categoria_id: 'asc' }, { nombre: 'asc' }], include: { categoria: { select: { nombre: true } } } })
       .then((ps) => ps.map((p) => ({ id: p.id, codigo: p.codigo, nombre: p.nombre, precio: p.precio_venta.toFixed(2), categoria: p.categoria.nombre, tipo: p.tipo })));
   }
 
@@ -210,12 +219,18 @@ export class EstanciasService {
     }
     if (!descripcion) throw new BadRequestException('Describe el cargo');
     if (precio === undefined || !(precio >= 0) || !(d.cantidad > 0)) throw new BadRequestException('Cantidad y precio no válidos');
-    await this.prisma.$transaction(async (tx) => {
-      const c = await tx.estancia_cargo.create({
-        data: { estancia_id: e.id, producto_id: d.productoId ?? null, descripcion, cantidad: new Prisma.Decimal(d.cantidad), precio_unitario: new Prisma.Decimal(precio!.toFixed(2)), usuario_id: actor.sub },
+    try {
+      await this.prisma.$transaction(async (tx) => {
+        const c = await tx.estancia_cargo.create({
+          data: { estancia_id: e.id, producto_id: d.productoId ?? null, descripcion, cantidad: new Prisma.Decimal(d.cantidad), precio_unitario: new Prisma.Decimal(precio!.toFixed(2)), usuario_id: actor.sub },
+        });
+        // RF-COM-06: el consumo de un producto con control de stock sale del kardex de la sucursal
+        if (d.productoId) await this.inventario.salidaPorConsumo(tx, { sucursalId: actor.sucursalId, productoId: d.productoId, cantidad: d.cantidad, cargoId: c.id, usuarioId: actor.sub, habitacion: e.habitacion.numero });
+        await this.auditoria.registrar(tx, { accion: 'estancia.cargo', tabla: 'estancia_cargo', registroId: c.id, despues: { habitacion: e.habitacion.numero, descripcion, cantidad: d.cantidad, precio } });
       });
-      await this.auditoria.registrar(tx, { accion: 'estancia.cargo', tabla: 'estancia_cargo', registroId: c.id, despues: { habitacion: e.habitacion.numero, descripcion, cantidad: d.cantidad, precio } });
-    });
+    } catch (err) {
+      traducirInventario(err);
+    }
     return this.detalle(actor.sucursalId, e.id);
   }
 
@@ -225,6 +240,7 @@ export class EstanciasService {
     if (!c) throw new NotFoundException('El cargo no existe en esta estadía');
     await this.prisma.$transaction(async (tx) => {
       await tx.estancia_cargo.update({ where: { id: c.id }, data: { anulado: true } });
+      await this.inventario.devolverConsumo(tx, { cargoId: c.id, usuarioId: actor.sub, habitacion: e.habitacion.numero });
       await this.auditoria.registrar(tx, { accion: 'estancia.cargo_anulado', tabla: 'estancia_cargo', registroId: c.id, antes: { descripcion: c.descripcion, total: c.total } });
     });
     return this.detalle(actor.sucursalId, e.id);
@@ -260,12 +276,36 @@ export class EstanciasService {
     const tipoComprobante = d.tipoComprobante;
     const metodos = await this.prisma.metodo_pago.findMany({ where: { activo: true } });
     if (d.descuento && !actor.permisos.includes('descuento.aplicar')) throw new ForbiddenException('Tu rol no tiene el permiso «descuento.aplicar»');
+    const titularId = d.clienteId ?? Number(grupo[0].estancia_huesped.find((h) => h.es_titular)?.cliente_id ?? grupo[0].estancia_huesped[0].cliente_id);
+    const cliente = await this.prisma.cliente.findFirst({ where: { id: titularId, empresa_id: actor.empresaId }, include: { tipo_documento: true } });
+    if (!cliente) throw new BadRequestException('El cliente del comprobante no existe');
+    // Exportación de hospedaje (no domiciliado): el alojamiento va sin IGV y el saldo baja en ese IGV
+    let exportacion: { lineas: ReturnType<typeof lineasExportacion>; totales: ReturnType<typeof totalesExportacion>; tam: string; observacion: string } | null = null;
+    if (d.exportacion) {
+      try {
+        // Reglamento de Comprobantes de Pago, art. 4 num. 1.1 inc. d): la exportación se sustenta con factura
+        if (tipoComprobante !== 'FACTURA') throw new ReglaExportacionError('La exportación de servicios se emite en factura (al pasaporte o documento del país del huésped)');
+        if (d.descuento) throw new ReglaExportacionError('A una exportación no se le aplica descuento global');
+        const salida = hoyLima(cerrar ? ahora : new Date(Math.max(...grupo.map((g) => g.checkout_previsto.getTime()))));
+        const v = validarExportacion({
+          tipoDocSunat: cliente.tipo_documento.codigo_sunat, paisCodigo: cliente.pais_codigo, ingreso: d.exportacion,
+          checkin: hoyLima(new Date(Math.min(...grupo.map((g) => g.checkin_at.getTime())))), salida, hoy: hoyLima(ahora),
+        });
+        const lineas = lineasExportacion(cuenta.pendientes);
+        const totales = totalesExportacion(lineas);
+        if (aCentimos(totales.total) < aCentimos(cuenta.adelanto)) throw new ReglaExportacionError('El adelanto cobrado supera el total sin IGV: emite con IGV o corrige el adelanto');
+        exportacion = { lineas, totales, tam: v.tam, observacion: observacionExportacion(v.tam, d.exportacion.fechaIngreso, `${cliente.tipo_documento.abreviatura} ${cliente.numero_documento}`) };
+      } catch (err) {
+        traducir(err);
+      }
+    }
+    const aCobrar = exportacion ? aCentimos(exportacion.totales.total) - aCentimos(cuenta.adelanto) : aCentimos(cuenta.saldo);
     let reparto: ReturnType<typeof repartirPagos>;
     let descuento: ReturnType<typeof calcularDescuento> | null = null;
     try {
       // El descuento global baja el total y el saldo; el adelanto ya cobrado no cambia (S-07 D6–D7)
       if (d.descuento) descuento = calcularDescuento(aCentimos(cuenta.porCobrar), aCentimos(cuenta.adelanto), d.descuento);
-      reparto = repartirPagos(aCentimos(cuenta.saldo) - (descuento?.conIgv ?? 0), d.pagos.map((p) => {
+      reparto = repartirPagos(aCobrar - (descuento?.conIgv ?? 0), d.pagos.map((p) => {
         const m = metodos.find((x) => x.id === p.metodoPagoId);
         if (!m) throw new ReglaCobroError('Método de pago no válido');
         return { metodo: m.codigo, esEfectivo: m.es_efectivo, monto: p.monto, referencia: p.referencia ?? null };
@@ -273,11 +313,8 @@ export class EstanciasService {
     } catch (err) {
       traducir(err);
     }
-    const titularId = d.clienteId ?? Number(grupo[0].estancia_huesped.find((h) => h.es_titular)?.cliente_id ?? grupo[0].estancia_huesped[0].cliente_id);
-    const cliente = await this.prisma.cliente.findFirst({ where: { id: titularId, empresa_id: actor.empresaId }, include: { tipo_documento: true } });
-    if (!cliente) throw new BadRequestException('El cliente del comprobante no existe');
-    if (tipoComprobante === 'FACTURA' && cliente.tipo_documento.abreviatura !== 'RUC') throw new BadRequestException('La factura requiere un cliente con RUC');
-    const totales = totalesComprobante(cuenta.pendientes, descuento ? { base: descuento.base, igv: descuento.igv } : undefined);
+    if (tipoComprobante === 'FACTURA' && cliente.tipo_documento.abreviatura !== 'RUC' && !exportacion) throw new BadRequestException('La factura requiere un cliente con RUC');
+    const totales = exportacion?.totales ?? totalesComprobante(cuenta.pendientes, descuento ? { base: descuento.base, igv: descuento.igv } : undefined);
     if (tipoComprobante === 'BOLETA') {
       try {
         validarReceptorBoleta(aCentimos(totales.total), cliente.tipo_documento.codigo_sunat);
@@ -289,9 +326,14 @@ export class EstanciasService {
       const comp = await this.prisma.$transaction(async (tx) => {
         const sesion = reparto.registrados.length ? await this.caja.exigirSesion(tx, actor.sucursalId) : await this.caja.sesionAbierta(tx, actor.sucursalId);
         const comprobante = await crearComprobante(tx, this.series, {
-          sucursalId: actor.sucursalId, usuarioId: actor.sub, tipo: tipoComprobante, serieId: d.serieId, cliente, lineas: cuenta.pendientes, totales,
+          sucursalId: actor.sucursalId, usuarioId: actor.sub, tipo: tipoComprobante, serieId: d.serieId, cliente, lineas: exportacion?.lineas ?? cuenta.pendientes, totales,
+          exportacion: exportacion ? { observacion: exportacion.observacion } : null,
           descuentoMotivo: descuento?.motivo ?? null, estanciaId: grupo[0].id, reservaId: cuenta.reserva ? BigInt(cuenta.reserva.id) : null, cajaSesionId: sesion?.id ?? null, ahora,
         });
+        // La TAM y el ingreso al país quedan en la estadía (sustento de la exportación y libro de huéspedes)
+        if (exportacion) {
+          await tx.estancia.updateMany({ where: { id: { in: grupo.map((g) => g.id) } }, data: { tam_numero: exportacion.tam, fecha_ingreso_pais: new Date(`${d.exportacion!.fechaIngreso}T00:00:00Z`) } });
+        }
         // Los cargos quedan cobrados por este comprobante
         const cargos = cuenta.pendientes.filter((l) => l.cargoId).map((l) => BigInt(l.cargoId!));
         if (cargos.length) await tx.estancia_cargo.updateMany({ where: { id: { in: cargos } }, data: { comprobante_id: comprobante.id } });
@@ -316,7 +358,7 @@ export class EstanciasService {
           accion: cerrar ? 'estancia.checkout' : 'estancia.cobro',
           tabla: 'comprobante',
           registroId: comprobante.id,
-          despues: { comprobante: `${comprobante.serie}-${comprobante.numero}`, total: totales.total, descuento: descuento ? { conIgv: aSoles(descuento.conIgv), motivo: descuento.motivo } : null, habitaciones: grupo.map((g) => g.habitacion.numero), pagos: reparto.registrados, vuelto: aSoles(reparto.vuelto) },
+          despues: { comprobante: `${comprobante.serie}-${comprobante.numero}`, total: totales.total, exportacion: exportacion ? { tam: exportacion.tam, sinIgv: exportacion.totales.exportacion } : null, descuento: descuento ? { conIgv: aSoles(descuento.conIgv), motivo: descuento.motivo } : null, habitaciones: grupo.map((g) => g.habitacion.numero), pagos: reparto.registrados, vuelto: aSoles(reparto.vuelto) },
         });
         return comprobante;
       });
