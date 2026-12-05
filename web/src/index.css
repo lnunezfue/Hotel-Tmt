@@ -25,3 +25,23 @@ html, body, #root { height: 100%; }
 body { background: var(--color-fondo); color: var(--color-tinta); font-family: var(--font-sans); }
 :focus-visible { outline: 2px solid var(--color-acento); outline-offset: 2px; }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+
+/* Al imprimir solo sale el ticket del comprobante, o el reporte / la liquidación en pantalla */
+@media print {
+  @page { margin: 12mm; }
+  body { background: #fff; }
+  body * { visibility: hidden; }
+  .no-imprimir { display: none !important; }
+  .comprobante, .comprobante *, .imprimible, .imprimible * { visibility: visible; }
+  .comprobante { position: absolute; left: 0; top: 0; box-shadow: none; border: 0; }
+  .imprimible { position: absolute; left: 0; top: 0; width: 100%; }
+  /* Con un comprobante abierto en el panel, se imprime solo el comprobante */
+  body:has(.comprobante) .imprimible, body:has(.comprobante) .imprimible * { visibility: hidden; }
+  .imprimible details:not([open]) { display: none; }
+  .imprimible .rounded-xl { break-inside: avoid; }
+}
+
+/* Demo: el recorrido guiado no tapa los paneles laterales (cobro, check-in, estadía) mientras están abiertos */
+body:has([aria-modal="true"]) .recorrido-demo { display: none; }
+/* Demo: espacio al final de la página para que la barra del recorrido no tape el último botón */
+body:has(.recorrido-demo) main { padding-bottom: 5rem; }

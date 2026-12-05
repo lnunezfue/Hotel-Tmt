@@ -13,32 +13,76 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
+model amenidad {
+  id                  Int                   @id @default(autoincrement()) @db.UnsignedSmallInt
+  empresa_id          Int                   @db.UnsignedInt
+  codigo              String                @db.VarChar(30)
+  nombre              String                @db.VarChar(60)
+  icono               String                @db.VarChar(30)
+  orden               Int                   @default(0) @db.UnsignedTinyInt
+  activo              Boolean               @default(true) @db.TinyInt
+  empresa             empresa               @relation(fields: [empresa_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "fk_amenidad_empresa")
+  habitacion_amenidad habitacion_amenidad[]
+
+  @@unique([empresa_id, codigo], map: "uk_amenidad")
+}
+
 model auditoria {
-  id            BigInt           @id @default(autoincrement()) @db.UnsignedBigInt
-  usuario_id    Int?             @db.UnsignedInt
-  tabla         String           @db.VarChar(64)
-  registro_id   BigInt           @db.UnsignedBigInt
-  accion        auditoria_accion
+  id            BigInt    @id @default(autoincrement()) @db.UnsignedBigInt
+  usuario_id    Int?      @db.UnsignedInt
+  sucursal_id   Int?      @db.UnsignedInt
+  tabla         String    @db.VarChar(64)
+  registro_id   BigInt?   @db.UnsignedBigInt
+  accion        String    @db.VarChar(40)
   datos_antes   Json?
   datos_despues Json?
-  ip            String?          @db.VarChar(45)
-  created_at    DateTime         @default(now()) @db.Timestamp(0)
-  usuario       usuario?         @relation(fields: [usuario_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "fk_aud_usuario")
+  ip            String?   @db.VarChar(45)
+  user_agent    String?   @db.VarChar(255)
+  created_at    DateTime  @default(now()) @db.Timestamp(0)
+  sucursal      sucursal? @relation(fields: [sucursal_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "fk_aud_sucursal")
+  usuario       usuario?  @relation(fields: [usuario_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "fk_aud_usuario")
 
-  @@index([usuario_id], map: "fk_aud_usuario")
+  @@index([sucursal_id], map: "fk_aud_sucursal")
   @@index([created_at], map: "ix_aud_fecha")
   @@index([tabla, registro_id], map: "ix_aud_tabla_reg")
+  @@index([usuario_id, created_at], map: "ix_aud_usuario_fecha")
 }
 
 model caja {
   id          Int           @id @default(autoincrement()) @db.UnsignedInt
   sucursal_id Int           @db.UnsignedInt
   nombre      String        @db.VarChar(60)
+  fondo_fijo  Decimal       @default(100.00) @db.Decimal(10, 2)
   activo      Boolean       @default(true) @db.TinyInt
   sucursal    sucursal      @relation(fields: [sucursal_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "fk_caja_sucursal")
   caja_sesion caja_sesion[]
 
   @@unique([sucursal_id, nombre], map: "uk_caja")
+}
+
+model caja_arqueo {
+  id             BigInt      @id @default(autoincrement()) @db.UnsignedBigInt
+  caja_sesion_id BigInt      @db.UnsignedBigInt
+  metodo_pago_id Int         @db.UnsignedTinyInt
+  esperado       Decimal     @db.Decimal(14, 2)
+  declarado      Decimal     @db.Decimal(14, 2)
+  diferencia     Decimal?    @db.Decimal(14, 2) /// columna generada por la BD (solo lectura)
+  metodo_pago    metodo_pago @relation(fields: [metodo_pago_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "fk_arqueo_metodo")
+  caja_sesion    caja_sesion @relation(fields: [caja_sesion_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "fk_arqueo_sesion")
+
+  @@unique([caja_sesion_id, metodo_pago_id], map: "uk_arqueo")
+  @@index([metodo_pago_id], map: "ix_arqueo_metodo")
+}
+
+model caja_arqueo_denominacion {
+  id             BigInt      @id @default(autoincrement()) @db.UnsignedBigInt
+  caja_sesion_id BigInt      @db.UnsignedBigInt
+  denominacion   Decimal     @db.Decimal(6, 2)
+  cantidad       Int         @db.UnsignedInt
+  subtotal       Decimal?    @db.Decimal(14, 2) /// columna generada por la BD (solo lectura)
+  caja_sesion    caja_sesion @relation(fields: [caja_sesion_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "fk_denominacion_sesion")
+
+  @@unique([caja_sesion_id, denominacion], map: "uk_denominacion")
 }
 
 model caja_movimiento {
@@ -50,6 +94,7 @@ model caja_movimiento {
   comprobante_pago_id    BigInt?             @db.UnsignedBigInt
   reserva_id             BigInt?             @db.UnsignedBigInt
   descripcion            String?             @db.VarChar(250)
+  documento              String?             @db.VarChar(40)
   usuario_id             Int                 @db.UnsignedInt
   fecha_hora             DateTime            @default(now()) @db.DateTime(0)
   concepto_movimiento    concepto_movimiento @relation(fields: [concepto_movimiento_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "fk_cm_concepto")
@@ -68,24 +113,32 @@ model caja_movimiento {
 }
 
 model caja_sesion {
-  id                     BigInt             @id @default(autoincrement()) @db.UnsignedBigInt
-  caja_id                Int                @db.UnsignedInt
-  usuario_id             Int                @db.UnsignedInt
-  fecha_apertura         DateTime           @default(now()) @db.DateTime(0)
-  monto_apertura         Decimal            @default(0.00) @db.Decimal(14, 2)
-  fecha_cierre           DateTime?          @db.DateTime(0)
-  monto_cierre_sistema   Decimal?           @db.Decimal(14, 2)
-  monto_cierre_declarado Decimal?           @db.Decimal(14, 2)
-  diferencia             Decimal?           @db.Decimal(14, 2) /// columna generada por la BD (solo lectura)
-  estado                 caja_sesion_estado @default(ABIERTA)
-  observaciones          String?            @db.VarChar(500)
-  caja_abierta           Int?               @unique(map: "uk_cs_una_abierta") @db.UnsignedInt /// columna generada por la BD (solo lectura)
-  caja                   caja               @relation(fields: [caja_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "fk_cs_caja")
-  usuario                usuario            @relation(fields: [usuario_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "fk_cs_usuario")
-  caja_movimiento        caja_movimiento[]
-  comprobante            comprobante[]
+  id                       BigInt                       @id @default(autoincrement()) @db.UnsignedBigInt
+  caja_id                  Int                          @db.UnsignedInt
+  usuario_id               Int                          @db.UnsignedInt
+  fecha_apertura           DateTime                     @default(now()) @db.DateTime(0)
+  monto_apertura           Decimal                      @default(0.00) @db.Decimal(14, 2)
+  fecha_cierre             DateTime?                    @db.DateTime(0)
+  monto_cierre_sistema     Decimal?                     @db.Decimal(14, 2)
+  monto_cierre_declarado   Decimal?                     @db.Decimal(14, 2)
+  diferencia               Decimal?                     @db.Decimal(14, 2) /// columna generada por la BD (solo lectura)
+  estado                   caja_sesion_estado           @default(ABIERTA)
+  observaciones            String?                      @db.VarChar(500)
+  revision_estado          caja_sesion_revision_estado?
+  revisado_por             Int?                         @db.UnsignedInt
+  revisado_at              DateTime?                    @db.DateTime(0)
+  revision_comentario      String?                      @db.VarChar(500)
+  caja_abierta             Int?                         @unique(map: "uk_cs_una_abierta") @db.UnsignedInt /// columna generada por la BD (solo lectura)
+  caja                     caja                         @relation(fields: [caja_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "fk_cs_caja")
+  revisado_por_ref         usuario?                     @relation("caja_sesion_revisado_por", fields: [revisado_por], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "fk_cs_revisor")
+  usuario                  usuario                      @relation("caja_sesion_usuario_id", fields: [usuario_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "fk_cs_usuario")
+  caja_arqueo              caja_arqueo[]
+  caja_arqueo_denominacion caja_arqueo_denominacion[]
+  caja_movimiento          caja_movimiento[]
+  comprobante              comprobante[]
 
   @@index([caja_id, fecha_apertura], map: "ix_cs_caja_fecha")
+  @@index([revisado_por], map: "ix_cs_revisor")
   @@index([usuario_id, fecha_apertura], map: "ix_cs_usuario")
 }
 
@@ -166,51 +219,59 @@ model cliente {
 }
 
 model compra {
-  id                  BigInt           @id @default(autoincrement()) @db.UnsignedBigInt
-  sucursal_id         Int              @db.UnsignedInt
-  proveedor_id        Int              @db.UnsignedInt
-  tipo_comprobante_id Int              @db.UnsignedTinyInt
-  serie               String           @db.VarChar(4)
-  numero              String           @db.VarChar(10)
-  fecha_emision       DateTime         @db.Date
-  fecha_registro      DateTime         @default(now()) @db.DateTime(0)
-  moneda_id           Int              @db.UnsignedTinyInt
-  tipo_cambio         Decimal          @default(1.0000) @db.Decimal(10, 4)
-  subtotal            Decimal          @default(0.00) @db.Decimal(14, 2)
-  igv                 Decimal          @default(0.00) @db.Decimal(14, 2)
-  total               Decimal          @default(0.00) @db.Decimal(14, 2)
-  guia_remision       String?          @db.VarChar(20)
-  estado              compra_estado    @default(REGISTRADA)
-  observaciones       String?          @db.VarChar(500)
-  usuario_id          Int              @db.UnsignedInt
-  created_at          DateTime         @default(now()) @db.Timestamp(0)
-  updated_at          DateTime         @default(now()) @db.Timestamp(0)
-  moneda              moneda           @relation(fields: [moneda_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "fk_compra_moneda")
-  proveedor           proveedor        @relation(fields: [proveedor_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "fk_compra_proveedor")
-  sucursal            sucursal         @relation(fields: [sucursal_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "fk_compra_sucursal")
-  tipo_comprobante    tipo_comprobante @relation(fields: [tipo_comprobante_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "fk_compra_tcomp")
-  usuario             usuario          @relation(fields: [usuario_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "fk_compra_usuario")
-  compra_detalle      compra_detalle[]
+  id                   BigInt           @id @default(autoincrement()) @db.UnsignedBigInt
+  sucursal_id          Int              @db.UnsignedInt
+  proveedor_id         Int              @db.UnsignedInt
+  tipo_comprobante_id  Int              @db.UnsignedTinyInt
+  serie                String           @db.VarChar(4)
+  numero               String           @db.VarChar(10)
+  fecha_emision        DateTime         @db.Date
+  fecha_registro       DateTime         @default(now()) @db.DateTime(0)
+  moneda_id            Int              @db.UnsignedTinyInt
+  tipo_cambio          Decimal          @default(1.0000) @db.Decimal(10, 4)
+  subtotal             Decimal          @default(0.00) @db.Decimal(14, 2)
+  igv                  Decimal          @default(0.00) @db.Decimal(14, 2)
+  total                Decimal          @default(0.00) @db.Decimal(14, 2)
+  guia_remision        String?          @db.VarChar(20)
+  estado               compra_estado    @default(REGISTRADA)
+  observaciones        String?          @db.VarChar(500)
+  motivo_anulacion     String?          @db.VarChar(250)
+  usuario_anulacion_id Int?             @db.UnsignedInt
+  anulada_at           DateTime?        @db.DateTime(0)
+  usuario_id           Int              @db.UnsignedInt
+  created_at           DateTime         @default(now()) @db.Timestamp(0)
+  updated_at           DateTime         @default(now()) @db.Timestamp(0)
+  moneda               moneda           @relation(fields: [moneda_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "fk_compra_moneda")
+  proveedor            proveedor        @relation(fields: [proveedor_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "fk_compra_proveedor")
+  sucursal             sucursal         @relation(fields: [sucursal_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "fk_compra_sucursal")
+  tipo_comprobante     tipo_comprobante @relation(fields: [tipo_comprobante_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "fk_compra_tcomp")
+  usuario_anulacion    usuario?         @relation("compra_usuario_anulacion_id", fields: [usuario_anulacion_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "fk_compra_uanul")
+  usuario              usuario          @relation("compra_usuario_id", fields: [usuario_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "fk_compra_usuario")
+  compra_detalle       compra_detalle[]
 
   @@unique([proveedor_id, tipo_comprobante_id, serie, numero], map: "uk_compra_doc")
   @@index([moneda_id], map: "fk_compra_moneda")
   @@index([usuario_id], map: "fk_compra_usuario")
   @@index([sucursal_id, fecha_emision], map: "ix_compra_fecha")
   @@index([tipo_comprobante_id], map: "ix_compra_tcomp")
+  @@index([usuario_anulacion_id], map: "ix_compra_uanul")
 }
 
 model compra_detalle {
-  id                    BigInt                  @id @default(autoincrement()) @db.UnsignedBigInt
-  compra_id             BigInt                  @db.UnsignedBigInt
-  producto_id           Int                     @db.UnsignedInt
-  cantidad              Decimal                 @db.Decimal(12, 3)
-  costo_unitario        Decimal                 @db.Decimal(14, 4)
-  igv                   Decimal                 @default(0.00) @db.Decimal(14, 2)
-  subtotal              Decimal                 @db.Decimal(14, 2)
-  compra                compra                  @relation(fields: [compra_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_cd_compra")
-  producto              producto                @relation(fields: [producto_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "fk_cd_producto")
-  movimiento_inventario movimiento_inventario[]
+  id                     BigInt                  @id @default(autoincrement()) @db.UnsignedBigInt
+  compra_id              BigInt                  @db.UnsignedBigInt
+  producto_id            Int                     @db.UnsignedInt
+  tipo_afectacion_igv_id Int                     @db.UnsignedTinyInt
+  cantidad               Decimal                 @db.Decimal(12, 3)
+  costo_unitario         Decimal                 @db.Decimal(14, 4)
+  igv                    Decimal                 @default(0.00) @db.Decimal(14, 2)
+  subtotal               Decimal                 @db.Decimal(14, 2)
+  tipo_afectacion_igv    tipo_afectacion_igv     @relation(fields: [tipo_afectacion_igv_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "fk_cd_afec")
+  compra                 compra                  @relation(fields: [compra_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_cd_compra")
+  producto               producto                @relation(fields: [producto_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "fk_cd_producto")
+  movimiento_inventario  movimiento_inventario[]
 
+  @@index([tipo_afectacion_igv_id], map: "ix_cd_afec")
   @@index([compra_id], map: "ix_cd_compra")
   @@index([producto_id], map: "ix_cd_producto")
 }
@@ -220,6 +281,7 @@ model comprobante {
   sucursal_id                            Int                      @db.UnsignedInt
   serie_id                               Int                      @db.UnsignedInt
   tipo_comprobante_id                    Int                      @db.UnsignedTinyInt
+  tipo_operacion                         String                   @default("0101") @db.Char(4)
   serie                                  String                   @db.Char(4)
   numero                                 Int                      @db.UnsignedInt
   fecha_emision                          DateTime                 @db.Date
@@ -243,8 +305,11 @@ model comprobante {
   total_gravada                          Decimal                  @default(0.00) @db.Decimal(14, 2)
   total_exonerada                        Decimal                  @default(0.00) @db.Decimal(14, 2)
   total_inafecta                         Decimal                  @default(0.00) @db.Decimal(14, 2)
+  total_exportacion                      Decimal                  @default(0.00) @db.Decimal(14, 2)
   total_gratuita                         Decimal                  @default(0.00) @db.Decimal(14, 2)
   descuento_global                       Decimal                  @default(0.00) @db.Decimal(14, 2)
+  descuento_igv                          Decimal                  @default(0.00) @db.Decimal(14, 2)
+  descuento_motivo                       String?                  @db.VarChar(250)
   total_igv                              Decimal                  @default(0.00) @db.Decimal(14, 2)
   total_icbper                           Decimal                  @default(0.00) @db.Decimal(14, 2)
   total                                  Decimal                  @default(0.00) @db.Decimal(14, 2)
@@ -277,6 +342,7 @@ model comprobante {
   comprobante_cuota                      comprobante_cuota[]
   comprobante_detalle                    comprobante_detalle[]
   comprobante_pago                       comprobante_pago[]
+  estancia_cargo                         estancia_cargo[]
   lote_sunat_detalle                     lote_sunat_detalle[]
   sunat_envio                            sunat_envio[]
 
@@ -311,6 +377,7 @@ model comprobante_detalle {
   id                     BigInt                  @id @default(autoincrement()) @db.UnsignedBigInt
   comprobante_id         BigInt                  @db.UnsignedBigInt
   item                   Int                     @db.UnsignedSmallInt
+  item_ref               Int?                    @db.UnsignedSmallInt
   producto_id            Int?                    @db.UnsignedInt
   estancia_id            BigInt?                 @db.UnsignedBigInt
   descripcion            String                  @db.VarChar(500)
@@ -385,35 +452,37 @@ model descuento {
 }
 
 model empresa {
-  id                  Int                   @id @default(autoincrement()) @db.UnsignedInt
-  ruc                 String                @unique(map: "uk_empresa_ruc") @db.Char(11)
-  razon_social        String                @db.VarChar(200)
-  nombre_comercial    String?               @db.VarChar(200)
-  direccion_fiscal    String                @db.VarChar(250)
-  ubigeo_codigo       String                @db.Char(6)
-  telefono            String?               @db.VarChar(20)
-  email               String?               @db.VarChar(120)
-  logo_ruta           String?               @db.VarChar(255)
-  sunat_entorno       empresa_sunat_entorno @default(BETA)
-  sunat_usuario_sol   String?               @db.VarChar(30)
-  sunat_clave_sol     Bytes?                @db.VarBinary(255)
-  ose_proveedor       String?               @db.VarChar(80)
-  igv_porcentaje      Decimal               @default(18.00) @db.Decimal(5, 2)
-  activo              Boolean               @default(true) @db.TinyInt
-  created_at          DateTime              @default(now()) @db.Timestamp(0)
-  updated_at          DateTime              @default(now()) @db.Timestamp(0)
-  ubigeo              ubigeo                @relation(fields: [ubigeo_codigo], references: [codigo], onDelete: NoAction, onUpdate: NoAction, map: "fk_empresa_ubigeo")
-  canal_venta         canal_venta[]
-  categoria_producto  categoria_producto[]
-  certificado_digital certificado_digital[]
-  cliente             cliente[]
-  descuento           descuento[]
-  lote_sunat          lote_sunat[]
-  producto            producto[]
-  proveedor           proveedor[]
-  sucursal            sucursal[]
-  tipo_habitacion     tipo_habitacion[]
-  usuario             usuario[]
+  id                     Int                   @id @default(autoincrement()) @db.UnsignedInt
+  ruc                    String                @unique(map: "uk_empresa_ruc") @db.Char(11)
+  razon_social           String                @db.VarChar(200)
+  nombre_comercial       String?               @db.VarChar(200)
+  direccion_fiscal       String                @db.VarChar(250)
+  ubigeo_codigo          String                @db.Char(6)
+  telefono               String?               @db.VarChar(20)
+  email                  String?               @db.VarChar(120)
+  logo_ruta              String?               @db.VarChar(255)
+  sunat_entorno          empresa_sunat_entorno @default(BETA)
+  sunat_usuario_sol      String?               @db.VarChar(30)
+  sunat_clave_sol        Bytes?                @db.VarBinary(255)
+  ose_proveedor          String?               @db.VarChar(80)
+  igv_porcentaje         Decimal               @default(18.00) @db.Decimal(5, 2)
+  sesion_inactividad_min Int                   @default(30) @db.UnsignedSmallInt
+  activo                 Boolean               @default(true) @db.TinyInt
+  created_at             DateTime              @default(now()) @db.Timestamp(0)
+  updated_at             DateTime              @default(now()) @db.Timestamp(0)
+  ubigeo                 ubigeo                @relation(fields: [ubigeo_codigo], references: [codigo], onDelete: NoAction, onUpdate: NoAction, map: "fk_empresa_ubigeo")
+  amenidad               amenidad[]
+  canal_venta            canal_venta[]
+  categoria_producto     categoria_producto[]
+  certificado_digital    certificado_digital[]
+  cliente                cliente[]
+  descuento              descuento[]
+  lote_sunat             lote_sunat[]
+  producto               producto[]
+  proveedor              proveedor[]
+  sucursal               sucursal[]
+  tipo_habitacion        tipo_habitacion[]
+  usuario                usuario[]
 
   @@index([ubigeo_codigo], map: "fk_empresa_ubigeo")
 }
@@ -436,6 +505,7 @@ model estancia {
   habitacion_id         Int                   @db.UnsignedInt
   reserva_habitacion_id BigInt?               @db.UnsignedBigInt
   canal_venta_id        Int                   @db.UnsignedSmallInt
+  comision_porcentaje   Decimal               @default(0.00) @db.Decimal(5, 2)
   turno_id              Int                   @db.UnsignedTinyInt
   checkin_at            DateTime              @db.DateTime(0)
   checkout_previsto     DateTime              @db.DateTime(0)
@@ -447,6 +517,8 @@ model estancia {
   destino               String?               @db.VarChar(100)
   motivo_viaje          String?               @db.VarChar(60)
   placa_vehiculo        String?               @db.VarChar(10)
+  tam_numero            String?               @db.VarChar(20)
+  fecha_ingreso_pais    DateTime?             @db.Date
   estado                estancia_estado       @default(ACTIVA)
   usuario_checkin_id    Int                   @db.UnsignedInt
   usuario_checkout_id   Int?                  @db.UnsignedInt
@@ -461,7 +533,9 @@ model estancia {
   usuario_checkout      usuario?              @relation("estancia_usuario_checkout_id", fields: [usuario_checkout_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "fk_est_uco")
   comprobante           comprobante[]
   comprobante_detalle   comprobante_detalle[]
+  estancia_cargo        estancia_cargo[]
   estancia_huesped      estancia_huesped[]
+  estancia_traslado     estancia_traslado[]
 
   @@index([usuario_checkin_id], map: "fk_est_uci")
   @@index([usuario_checkout_id], map: "fk_est_uco")
@@ -471,6 +545,30 @@ model estancia {
   @@index([reserva_habitacion_id], map: "ix_est_rh")
   @@index([sucursal_id, checkin_at], map: "ix_est_suc_checkin")
   @@index([turno_id], map: "ix_est_turno")
+}
+
+model estancia_cargo {
+  id                    BigInt                  @id @default(autoincrement()) @db.UnsignedBigInt
+  estancia_id           BigInt                  @db.UnsignedBigInt
+  producto_id           Int?                    @db.UnsignedInt
+  descripcion           String                  @db.VarChar(200)
+  cantidad              Decimal                 @default(1.00) @db.Decimal(10, 2)
+  precio_unitario       Decimal                 @db.Decimal(14, 2)
+  total                 Decimal?                @db.Decimal(14, 2) /// columna generada por la BD (solo lectura)
+  anulado               Boolean                 @default(false) @db.TinyInt
+  comprobante_id        BigInt?                 @db.UnsignedBigInt
+  usuario_id            Int                     @db.UnsignedInt
+  created_at            DateTime                @default(now()) @db.Timestamp(0)
+  comprobante           comprobante?            @relation(fields: [comprobante_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "fk_ecargo_comprobante")
+  estancia              estancia                @relation(fields: [estancia_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "fk_ec_estancia")
+  producto              producto?               @relation(fields: [producto_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "fk_ec_producto")
+  usuario               usuario                 @relation(fields: [usuario_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "fk_ec_usuario")
+  movimiento_inventario movimiento_inventario[]
+
+  @@index([comprobante_id], map: "fk_ecargo_comprobante")
+  @@index([estancia_id], map: "ix_ec_estancia")
+  @@index([producto_id], map: "ix_ec_producto")
+  @@index([usuario_id], map: "ix_ec_usuario")
 }
 
 model estancia_huesped {
@@ -484,30 +582,66 @@ model estancia_huesped {
   @@index([cliente_id], map: "ix_eh_cliente")
 }
 
+model estancia_traslado {
+  id                    BigInt     @id @default(autoincrement()) @db.UnsignedBigInt
+  estancia_id           BigInt     @db.UnsignedBigInt
+  habitacion_origen_id  Int        @db.UnsignedInt
+  habitacion_destino_id Int        @db.UnsignedInt
+  motivo                String     @db.VarChar(200)
+  usuario_id            Int        @db.UnsignedInt
+  fecha_hora            DateTime   @default(now()) @db.DateTime(0)
+  habitacion_destino    habitacion @relation("estancia_traslado_habitacion_destino_id", fields: [habitacion_destino_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "fk_et_destino")
+  estancia              estancia   @relation(fields: [estancia_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "fk_et_estancia")
+  habitacion_origen     habitacion @relation("estancia_traslado_habitacion_origen_id", fields: [habitacion_origen_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "fk_et_origen")
+  usuario               usuario    @relation(fields: [usuario_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "fk_et_usuario")
+
+  @@index([habitacion_destino_id], map: "ix_et_destino")
+  @@index([estancia_id], map: "ix_et_estancia")
+  @@index([habitacion_origen_id], map: "ix_et_origen")
+  @@index([usuario_id], map: "ix_et_usuario")
+}
+
 model habitacion {
-  id                          Int                           @id @default(autoincrement()) @db.UnsignedInt
-  sucursal_id                 Int                           @db.UnsignedInt
-  piso_id                     Int                           @db.UnsignedInt
-  tipo_habitacion_id          Int                           @db.UnsignedInt
-  estado_habitacion_id        Int                           @db.UnsignedTinyInt
-  numero                      String                        @db.VarChar(10)
-  descripcion                 String?                       @db.VarChar(300)
-  activo                      Boolean                       @default(true) @db.TinyInt
-  created_at                  DateTime                      @default(now()) @db.Timestamp(0)
-  updated_at                  DateTime                      @default(now()) @db.Timestamp(0)
-  estado_habitacion           estado_habitacion             @relation(fields: [estado_habitacion_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "fk_hab_estado")
-  piso                        piso                          @relation(fields: [piso_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "fk_hab_piso")
-  sucursal                    sucursal                      @relation(fields: [sucursal_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "fk_hab_sucursal")
-  tipo_habitacion             tipo_habitacion               @relation(fields: [tipo_habitacion_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "fk_hab_tipo")
-  estancia                    estancia[]
-  habitacion_estado_historial habitacion_estado_historial[]
-  reserva_habitacion          reserva_habitacion[]
+  id                                      Int                           @id @default(autoincrement()) @db.UnsignedInt
+  sucursal_id                             Int                           @db.UnsignedInt
+  piso_id                                 Int                           @db.UnsignedInt
+  tipo_habitacion_id                      Int                           @db.UnsignedInt
+  estado_habitacion_id                    Int                           @db.UnsignedTinyInt
+  numero                                  String                        @db.VarChar(10)
+  descripcion                             String?                       @db.VarChar(300)
+  plano_x                                 Int?                          @db.UnsignedTinyInt
+  plano_y                                 Int?                          @db.UnsignedTinyInt
+  plano_ancho                             Int                           @default(3) @db.UnsignedTinyInt
+  plano_alto                              Int                           @default(2) @db.UnsignedTinyInt
+  activo                                  Boolean                       @default(true) @db.TinyInt
+  created_at                              DateTime                      @default(now()) @db.Timestamp(0)
+  updated_at                              DateTime                      @default(now()) @db.Timestamp(0)
+  estado_habitacion                       estado_habitacion             @relation(fields: [estado_habitacion_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "fk_hab_estado")
+  piso                                    piso                          @relation(fields: [piso_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "fk_hab_piso")
+  sucursal                                sucursal                      @relation(fields: [sucursal_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "fk_hab_sucursal")
+  tipo_habitacion                         tipo_habitacion               @relation(fields: [tipo_habitacion_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "fk_hab_tipo")
+  estancia                                estancia[]
+  estancia_traslado_habitacion_destino_id estancia_traslado[]           @relation("estancia_traslado_habitacion_destino_id")
+  estancia_traslado_habitacion_origen_id  estancia_traslado[]           @relation("estancia_traslado_habitacion_origen_id")
+  habitacion_amenidad                     habitacion_amenidad[]
+  habitacion_estado_historial             habitacion_estado_historial[]
+  reserva_habitacion                      reserva_habitacion[]
 
   @@unique([sucursal_id, numero], map: "uk_habitacion_num")
   @@index([estado_habitacion_id], map: "fk_hab_estado")
   @@index([sucursal_id, estado_habitacion_id], map: "ix_hab_estado")
   @@index([piso_id], map: "ix_hab_piso")
   @@index([tipo_habitacion_id], map: "ix_hab_tipo")
+}
+
+model habitacion_amenidad {
+  habitacion_id Int        @db.UnsignedInt
+  amenidad_id   Int        @db.UnsignedSmallInt
+  amenidad      amenidad   @relation(fields: [amenidad_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "fk_ha_amenidad")
+  habitacion    habitacion @relation(fields: [habitacion_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_ha_habitacion")
+
+  @@id([habitacion_id, amenidad_id])
+  @@index([amenidad_id], map: "ix_ha_amenidad")
 }
 
 model habitacion_estado_historial {
@@ -575,6 +709,7 @@ model metodo_pago {
   descripcion      String             @db.VarChar(60)
   es_efectivo      Boolean            @default(false) @db.TinyInt
   activo           Boolean            @default(true) @db.TinyInt
+  caja_arqueo      caja_arqueo[]
   caja_movimiento  caja_movimiento[]
   comprobante_pago comprobante_pago[]
 }
@@ -605,28 +740,35 @@ model motivo_nota {
 }
 
 model movimiento_inventario {
-  id                     BigInt               @id @default(autoincrement()) @db.UnsignedBigInt
-  sucursal_id            Int                  @db.UnsignedInt
-  producto_id            Int                  @db.UnsignedInt
-  concepto_movimiento_id Int                  @db.UnsignedSmallInt
-  cantidad               Decimal              @db.Decimal(12, 3)
-  costo_unitario         Decimal              @default(0.0000) @db.Decimal(14, 4)
-  compra_detalle_id      BigInt?              @db.UnsignedBigInt
-  comprobante_detalle_id BigInt?              @db.UnsignedBigInt
-  observacion            String?              @db.VarChar(200)
-  usuario_id             Int                  @db.UnsignedInt
-  fecha_hora             DateTime             @default(now()) @db.DateTime(0)
-  compra_detalle         compra_detalle?      @relation(fields: [compra_detalle_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "fk_mi_cd")
-  concepto_movimiento    concepto_movimiento  @relation(fields: [concepto_movimiento_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "fk_mi_concepto")
-  producto               producto             @relation(fields: [producto_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "fk_mi_producto")
-  sucursal               sucursal             @relation(fields: [sucursal_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "fk_mi_sucursal")
-  usuario                usuario              @relation(fields: [usuario_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "fk_mi_usuario")
-  comprobante_detalle    comprobante_detalle? @relation(fields: [comprobante_detalle_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "fk_mi_vd")
+  id                                              BigInt                  @id @default(autoincrement()) @db.UnsignedBigInt
+  sucursal_id                                     Int                     @db.UnsignedInt
+  producto_id                                     Int                     @db.UnsignedInt
+  concepto_movimiento_id                          Int                     @db.UnsignedSmallInt
+  cantidad                                        Decimal                 @db.Decimal(12, 3)
+  costo_unitario                                  Decimal                 @default(0.0000) @db.Decimal(14, 4)
+  compra_detalle_id                               BigInt?                 @db.UnsignedBigInt
+  comprobante_detalle_id                          BigInt?                 @db.UnsignedBigInt
+  estancia_cargo_id                               BigInt?                 @db.UnsignedBigInt
+  movimiento_par_id                               BigInt?                 @db.UnsignedBigInt
+  observacion                                     String?                 @db.VarChar(200)
+  usuario_id                                      Int                     @db.UnsignedInt
+  fecha_hora                                      DateTime                @default(now()) @db.DateTime(0)
+  estancia_cargo                                  estancia_cargo?         @relation(fields: [estancia_cargo_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "fk_mi_cargo")
+  compra_detalle                                  compra_detalle?         @relation(fields: [compra_detalle_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "fk_mi_cd")
+  concepto_movimiento                             concepto_movimiento     @relation(fields: [concepto_movimiento_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "fk_mi_concepto")
+  movimiento_par                                  movimiento_inventario?  @relation("movimiento_inventario_movimiento_par_id", fields: [movimiento_par_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "fk_mi_par")
+  producto                                        producto                @relation(fields: [producto_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "fk_mi_producto")
+  sucursal                                        sucursal                @relation(fields: [sucursal_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "fk_mi_sucursal")
+  usuario                                         usuario                 @relation(fields: [usuario_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "fk_mi_usuario")
+  comprobante_detalle                             comprobante_detalle?    @relation(fields: [comprobante_detalle_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "fk_mi_vd")
+  movimiento_inventario_movimiento_par_id_inversa movimiento_inventario[] @relation("movimiento_inventario_movimiento_par_id")
 
   @@index([usuario_id], map: "fk_mi_usuario")
+  @@index([estancia_cargo_id], map: "ix_mi_cargo")
   @@index([compra_detalle_id], map: "ix_mi_cd")
   @@index([concepto_movimiento_id], map: "ix_mi_concepto")
   @@index([sucursal_id, producto_id, fecha_hora], map: "ix_mi_kardex")
+  @@index([movimiento_par_id], map: "ix_mi_par")
   @@index([producto_id], map: "ix_mi_producto")
   @@index([comprobante_detalle_id], map: "ix_mi_vd")
 }
@@ -646,15 +788,32 @@ model permiso {
 }
 
 model piso {
-  id          Int          @id @default(autoincrement()) @db.UnsignedInt
-  sucursal_id Int          @db.UnsignedInt
-  numero      Int          @db.SmallInt
-  nombre      String       @db.VarChar(50)
-  activo      Boolean      @default(true) @db.TinyInt
-  sucursal    sucursal     @relation(fields: [sucursal_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "fk_piso_sucursal")
-  habitacion  habitacion[]
+  id             Int              @id @default(autoincrement()) @db.UnsignedInt
+  sucursal_id    Int              @db.UnsignedInt
+  numero         Int              @db.SmallInt
+  nombre         String           @db.VarChar(50)
+  plano_columnas Int              @default(12) @db.UnsignedTinyInt
+  plano_filas    Int              @default(6) @db.UnsignedTinyInt
+  activo         Boolean          @default(true) @db.TinyInt
+  sucursal       sucursal         @relation(fields: [sucursal_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "fk_piso_sucursal")
+  habitacion     habitacion[]
+  plano_elemento plano_elemento[]
 
   @@unique([sucursal_id, numero], map: "uk_piso")
+}
+
+model plano_elemento {
+  id       Int                 @id @default(autoincrement()) @db.UnsignedInt
+  piso_id  Int                 @db.UnsignedInt
+  tipo     plano_elemento_tipo
+  etiqueta String?             @db.VarChar(40)
+  x        Int                 @db.UnsignedTinyInt
+  y        Int                 @db.UnsignedTinyInt
+  ancho    Int                 @default(1) @db.UnsignedTinyInt
+  alto     Int                 @default(1) @db.UnsignedTinyInt
+  piso     piso                @relation(fields: [piso_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_pe_piso")
+
+  @@index([piso_id], map: "ix_pe_piso")
 }
 
 model producto {
@@ -681,6 +840,7 @@ model producto {
   unidad_medida          unidad_medida           @relation(fields: [unidad_medida_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "fk_producto_um")
   compra_detalle         compra_detalle[]
   comprobante_detalle    comprobante_detalle[]
+  estancia_cargo         estancia_cargo[]
   movimiento_inventario  movimiento_inventario[]
   producto_stock         producto_stock[]
 
@@ -725,33 +885,37 @@ model proveedor {
 }
 
 model reserva {
-  id                 BigInt               @id @default(autoincrement()) @db.UnsignedBigInt
-  sucursal_id        Int                  @db.UnsignedInt
-  codigo             String               @db.VarChar(20)
-  cliente_id         BigInt               @db.UnsignedBigInt
-  canal_venta_id     Int                  @db.UnsignedSmallInt
-  codigo_externo     String?              @db.VarChar(50)
-  fecha_entrada      DateTime             @db.DateTime(0)
-  fecha_salida       DateTime             @db.DateTime(0)
-  adultos            Int                  @default(1) @db.UnsignedTinyInt
-  ninos              Int                  @default(0) @db.UnsignedTinyInt
-  estado             reserva_estado       @default(PENDIENTE)
-  moneda_id          Int                  @db.UnsignedTinyInt
-  monto_total        Decimal              @default(0.00) @db.Decimal(14, 2)
-  monto_adelanto     Decimal              @default(0.00) @db.Decimal(14, 2)
-  observaciones      String?              @db.VarChar(500)
-  motivo_cancelacion String?              @db.VarChar(250)
-  usuario_id         Int                  @db.UnsignedInt
-  created_at         DateTime             @default(now()) @db.Timestamp(0)
-  updated_at         DateTime             @default(now()) @db.Timestamp(0)
-  canal_venta        canal_venta          @relation(fields: [canal_venta_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "fk_reserva_canal")
-  cliente            cliente              @relation(fields: [cliente_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "fk_reserva_cliente")
-  moneda             moneda               @relation(fields: [moneda_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "fk_reserva_moneda")
-  sucursal           sucursal             @relation(fields: [sucursal_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "fk_reserva_sucursal")
-  usuario            usuario              @relation(fields: [usuario_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "fk_reserva_usuario")
-  caja_movimiento    caja_movimiento[]
-  comprobante        comprobante[]
-  reserva_habitacion reserva_habitacion[]
+  id                     BigInt               @id @default(autoincrement()) @db.UnsignedBigInt
+  sucursal_id            Int                  @db.UnsignedInt
+  codigo                 String               @db.VarChar(20)
+  cliente_id             BigInt               @db.UnsignedBigInt
+  canal_venta_id         Int                  @db.UnsignedSmallInt
+  comision_porcentaje    Decimal              @default(0.00) @db.Decimal(5, 2)
+  codigo_externo         String?              @db.VarChar(50)
+  fecha_entrada          DateTime             @db.DateTime(0)
+  fecha_salida           DateTime             @db.DateTime(0)
+  adultos                Int                  @default(1) @db.UnsignedTinyInt
+  ninos                  Int                  @default(0) @db.UnsignedTinyInt
+  estado                 reserva_estado       @default(PENDIENTE)
+  moneda_id              Int                  @db.UnsignedTinyInt
+  monto_total            Decimal              @default(0.00) @db.Decimal(14, 2)
+  monto_adelanto         Decimal              @default(0.00) @db.Decimal(14, 2)
+  observaciones          String?              @db.VarChar(500)
+  motivo_cancelacion     String?              @db.VarChar(250)
+  usuario_cancelacion_id Int?                 @db.UnsignedInt
+  cancelada_at           DateTime?            @db.DateTime(0)
+  usuario_id             Int                  @db.UnsignedInt
+  created_at             DateTime             @default(now()) @db.Timestamp(0)
+  updated_at             DateTime             @default(now()) @db.Timestamp(0)
+  canal_venta            canal_venta          @relation(fields: [canal_venta_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "fk_reserva_canal")
+  cliente                cliente              @relation(fields: [cliente_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "fk_reserva_cliente")
+  moneda                 moneda               @relation(fields: [moneda_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "fk_reserva_moneda")
+  sucursal               sucursal             @relation(fields: [sucursal_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "fk_reserva_sucursal")
+  usuario_cancelacion    usuario?             @relation("reserva_usuario_cancelacion_id", fields: [usuario_cancelacion_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "fk_reserva_ucan")
+  usuario                usuario              @relation("reserva_usuario_id", fields: [usuario_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "fk_reserva_usuario")
+  caja_movimiento        caja_movimiento[]
+  comprobante            comprobante[]
+  reserva_habitacion     reserva_habitacion[]
 
   @@unique([sucursal_id, codigo], map: "uk_reserva_codigo")
   @@index([moneda_id], map: "fk_reserva_moneda")
@@ -761,6 +925,7 @@ model reserva {
   @@index([sucursal_id, estado], map: "ix_reserva_estado")
   @@index([canal_venta_id, codigo_externo], map: "ix_reserva_ext")
   @@index([sucursal_id, fecha_entrada, fecha_salida], map: "ix_reserva_fechas")
+  @@index([usuario_cancelacion_id], map: "ix_reserva_ucan")
 }
 
 model reserva_habitacion {
@@ -823,22 +988,44 @@ model serie {
   @@index([tipo_comprobante_id], map: "ix_serie_tcomp")
 }
 
+model sesion_usuario {
+  id                    BigInt                            @id @default(autoincrement()) @db.UnsignedBigInt
+  usuario_id            Int                               @db.UnsignedInt
+  sucursal_id           Int                               @db.UnsignedInt
+  refresh_hash          String                            @db.Char(64)
+  refresh_hash_anterior String?                           @db.Char(64)
+  rotada_at             DateTime?                         @db.DateTime(0)
+  ip                    String?                           @db.VarChar(45)
+  user_agent            String?                           @db.VarChar(255)
+  creada_at             DateTime                          @default(now()) @db.DateTime(0)
+  ultima_renovacion_at  DateTime                          @default(now()) @db.DateTime(0)
+  expira_at             DateTime                          @db.DateTime(0)
+  revocada_at           DateTime?                         @db.DateTime(0)
+  motivo_revocacion     sesion_usuario_motivo_revocacion?
+  sucursal              sucursal                          @relation(fields: [sucursal_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "fk_sesion_sucursal")
+  usuario               usuario                           @relation(fields: [usuario_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "fk_sesion_usuario")
+
+  @@index([sucursal_id], map: "fk_sesion_sucursal")
+  @@index([usuario_id, revocada_at], map: "ix_sesion_usuario")
+}
+
 model sucursal {
-  id                     Int                     @id @default(autoincrement()) @db.UnsignedInt
-  empresa_id             Int                     @db.UnsignedInt
-  codigo_establecimiento String                  @default("0000") @db.Char(4)
-  nombre                 String                  @db.VarChar(120)
-  tipo                   sucursal_tipo           @default(HOTEL)
-  direccion              String                  @db.VarChar(250)
-  ubigeo_codigo          String                  @db.Char(6)
-  telefono               String?                 @db.VarChar(20)
-  hora_checkin           DateTime                @default(dbgenerated("'14:00:00'")) @db.Time(0)
-  hora_checkout          DateTime                @default(dbgenerated("'12:00:00'")) @db.Time(0)
-  activo                 Boolean                 @default(true) @db.TinyInt
-  created_at             DateTime                @default(now()) @db.Timestamp(0)
-  updated_at             DateTime                @default(now()) @db.Timestamp(0)
-  empresa                empresa                 @relation(fields: [empresa_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "fk_sucursal_empresa")
-  ubigeo                 ubigeo                  @relation(fields: [ubigeo_codigo], references: [codigo], onDelete: NoAction, onUpdate: NoAction, map: "fk_sucursal_ubigeo")
+  id                     Int                      @id @default(autoincrement()) @db.UnsignedInt
+  empresa_id             Int                      @db.UnsignedInt
+  codigo_establecimiento String                   @default("0000") @db.Char(4)
+  nombre                 String                   @db.VarChar(120)
+  tipo                   sucursal_tipo            @default(HOTEL)
+  direccion              String                   @db.VarChar(250)
+  ubigeo_codigo          String                   @db.Char(6)
+  telefono               String?                  @db.VarChar(20)
+  hora_checkin           DateTime                 @default(dbgenerated("'14:00:00'")) @db.Time(0)
+  hora_checkout          DateTime                 @default(dbgenerated("'12:00:00'")) @db.Time(0)
+  activo                 Boolean                  @default(true) @db.TinyInt
+  created_at             DateTime                 @default(now()) @db.Timestamp(0)
+  updated_at             DateTime                 @default(now()) @db.Timestamp(0)
+  empresa                empresa                  @relation(fields: [empresa_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "fk_sucursal_empresa")
+  ubigeo                 ubigeo                   @relation(fields: [ubigeo_codigo], references: [codigo], onDelete: NoAction, onUpdate: NoAction, map: "fk_sucursal_ubigeo")
+  auditoria              auditoria[]
   caja                   caja[]
   compra                 compra[]
   comprobante            comprobante[]
@@ -849,11 +1036,41 @@ model sucursal {
   producto_stock         producto_stock[]
   reserva                reserva[]
   serie                  serie[]
+  sesion_usuario         sesion_usuario[]
+  sucursal_franja_salida sucursal_franja_salida[]
+  sucursal_operacion     sucursal_operacion[]
   tarifa                 tarifa[]
   usuario_sucursal       usuario_sucursal[]
 
   @@unique([empresa_id, codigo_establecimiento], map: "uk_sucursal_estab")
   @@index([ubigeo_codigo], map: "fk_sucursal_ubigeo")
+}
+
+model sucursal_franja_salida {
+  id            Int      @id @default(autoincrement()) @db.UnsignedInt
+  sucursal_id   Int      @db.UnsignedInt
+  nombre        String   @db.VarChar(30)
+  desde         DateTime @db.Time(0)
+  hasta         DateTime @db.Time(0)
+  salida_maxima DateTime @db.Time(0)
+  dias_despues  Int      @default(0) @db.UnsignedTinyInt
+  sucursal      sucursal @relation(fields: [sucursal_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_franja_sucursal")
+
+  @@unique([sucursal_id, desde], map: "uk_franja_desde")
+}
+
+model sucursal_operacion {
+  sucursal_id       Int      @id @db.UnsignedInt
+  cobro_al_ingreso  Boolean  @default(true) @db.TinyInt
+  vende_consumos    Boolean  @default(false) @db.TinyInt
+  minutos_limpieza  Int      @default(30) @db.UnsignedSmallInt
+  hora_salida_noche DateTime @default(dbgenerated("'09:00:00'")) @db.Time(0)
+  turno_sugerido_id Int?     @db.UnsignedTinyInt
+  updated_at        DateTime @default(now()) @db.Timestamp(0)
+  sucursal          sucursal @relation(fields: [sucursal_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "fk_sop_sucursal")
+  turno_sugerido    turno?   @relation(fields: [turno_sugerido_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "fk_sop_turno")
+
+  @@index([turno_sugerido_id], map: "fk_sop_turno")
 }
 
 model sunat_envio {
@@ -908,6 +1125,7 @@ model tipo_afectacion_igv {
   descripcion         String                    @db.VarChar(100)
   grupo               tipo_afectacion_igv_grupo
   activo              Boolean                   @default(true) @db.TinyInt
+  compra_detalle      compra_detalle[]
   comprobante_detalle comprobante_detalle[]
   producto            producto[]
 }
@@ -979,6 +1197,7 @@ model turno {
   activo             Boolean              @default(true) @db.TinyInt
   estancia           estancia[]
   reserva_habitacion reserva_habitacion[]
+  sucursal_operacion sucursal_operacion[]
   tarifa             tarifa[]
 }
 
@@ -1001,34 +1220,41 @@ model unidad_medida {
 }
 
 model usuario {
-  id                           Int                           @id @default(autoincrement()) @db.UnsignedInt
-  empresa_id                   Int                           @db.UnsignedInt
-  rol_id                       Int                           @db.UnsignedSmallInt
-  username                     String                        @db.VarChar(50)
-  password_hash                String                        @db.VarChar(255)
-  nombres                      String                        @db.VarChar(100)
-  apellidos                    String                        @db.VarChar(100)
-  email                        String?                       @db.VarChar(120)
-  ultimo_acceso                DateTime?                     @db.DateTime(0)
-  intentos_fallidos            Int                           @default(0) @db.UnsignedTinyInt
-  activo                       Boolean                       @default(true) @db.TinyInt
-  created_at                   DateTime                      @default(now()) @db.Timestamp(0)
-  updated_at                   DateTime                      @default(now()) @db.Timestamp(0)
-  empresa                      empresa                       @relation(fields: [empresa_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "fk_usuario_empresa")
-  rol                          rol                           @relation(fields: [rol_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "fk_usuario_rol")
-  auditoria                    auditoria[]
-  caja_movimiento              caja_movimiento[]
-  caja_sesion                  caja_sesion[]
-  compra                       compra[]
-  comprobante                  comprobante[]
-  estancia_usuario_checkin_id  estancia[]                    @relation("estancia_usuario_checkin_id")
-  estancia_usuario_checkout_id estancia[]                    @relation("estancia_usuario_checkout_id")
-  habitacion_estado_historial  habitacion_estado_historial[]
-  lote_sunat                   lote_sunat[]
-  movimiento_inventario        movimiento_inventario[]
-  reserva                      reserva[]
-  usuario_serie                usuario_serie[]
-  usuario_sucursal             usuario_sucursal[]
+  id                             Int                           @id @default(autoincrement()) @db.UnsignedInt
+  empresa_id                     Int                           @db.UnsignedInt
+  rol_id                         Int                           @db.UnsignedSmallInt
+  username                       String                        @db.VarChar(50)
+  password_hash                  String                        @db.VarChar(255)
+  nombres                        String                        @db.VarChar(100)
+  apellidos                      String                        @db.VarChar(100)
+  email                          String?                       @db.VarChar(120)
+  ultimo_acceso                  DateTime?                     @db.DateTime(0)
+  intentos_fallidos              Int                           @default(0) @db.UnsignedTinyInt
+  debe_cambiar_clave             Boolean                       @default(false) @db.TinyInt
+  activo                         Boolean                       @default(true) @db.TinyInt
+  created_at                     DateTime                      @default(now()) @db.Timestamp(0)
+  updated_at                     DateTime                      @default(now()) @db.Timestamp(0)
+  empresa                        empresa                       @relation(fields: [empresa_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "fk_usuario_empresa")
+  rol                            rol                           @relation(fields: [rol_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "fk_usuario_rol")
+  auditoria                      auditoria[]
+  caja_movimiento                caja_movimiento[]
+  caja_sesion_revisado_por       caja_sesion[]                 @relation("caja_sesion_revisado_por")
+  caja_sesion_usuario_id         caja_sesion[]                 @relation("caja_sesion_usuario_id")
+  compra_usuario_anulacion_id    compra[]                      @relation("compra_usuario_anulacion_id")
+  compra_usuario_id              compra[]                      @relation("compra_usuario_id")
+  comprobante                    comprobante[]
+  estancia_usuario_checkin_id    estancia[]                    @relation("estancia_usuario_checkin_id")
+  estancia_usuario_checkout_id   estancia[]                    @relation("estancia_usuario_checkout_id")
+  estancia_cargo                 estancia_cargo[]
+  estancia_traslado              estancia_traslado[]
+  habitacion_estado_historial    habitacion_estado_historial[]
+  lote_sunat                     lote_sunat[]
+  movimiento_inventario          movimiento_inventario[]
+  reserva_usuario_cancelacion_id reserva[]                     @relation("reserva_usuario_cancelacion_id")
+  reserva_usuario_id             reserva[]                     @relation("reserva_usuario_id")
+  sesion_usuario                 sesion_usuario[]
+  usuario_serie                  usuario_serie[]
+  usuario_sucursal               usuario_sucursal[]
 
   @@unique([empresa_id, username], map: "uk_usuario_username")
   @@index([rol_id], map: "ix_usuario_rol")
@@ -1055,17 +1281,15 @@ model usuario_sucursal {
   @@index([sucursal_id], map: "ix_us_sucursal")
 }
 
-enum auditoria_accion {
-  INSERT
-  UPDATE
-  DELETE
-  ANULAR
-  LOGIN
-}
-
 enum caja_sesion_estado {
   ABIERTA
   CERRADA
+}
+
+enum caja_sesion_revision_estado {
+  PENDIENTE
+  CONFORME
+  OBSERVADA
 }
 
 enum cliente_sexo {
@@ -1128,6 +1352,15 @@ enum lote_sunat_estado {
   RECHAZADO
 }
 
+enum plano_elemento_tipo {
+  PASILLO
+  ESCALERA
+  ASCENSOR
+  RECEPCION
+  AREA_COMUN
+  BANO_COMUN
+}
+
 enum producto_tipo {
   BIEN
   SERVICIO
@@ -1145,6 +1378,16 @@ enum reserva_estado {
 enum reserva_habitacion_estado {
   ACTIVA
   CANCELADA
+}
+
+enum sesion_usuario_motivo_revocacion {
+  LOGOUT
+  INACTIVIDAD
+  REUSO
+  USUARIO_INACTIVO
+  EXPIRADA
+  ADMIN
+  CAMBIO_CLAVE
 }
 
 enum sucursal_tipo {

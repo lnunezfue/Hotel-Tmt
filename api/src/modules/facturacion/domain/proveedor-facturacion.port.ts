@@ -15,7 +15,11 @@ export interface ComprobanteAEmitir {
   moneda: 'PEN' | 'USD';
   cliente: { tipoDocumento: string; numeroDocumento: string; nombre: string; direccion?: string };
   items: Array<{ descripcion: string; cantidad: number; valorUnitario: number; precioUnitario: number; igv: number; total: number; afectacionIgv: string }>;
-  totales: { gravada: number; exonerada: number; inafecta: number; igv: number; descuentoGlobal: number; total: number };
+  totales: { gravada: number; exonerada: number; inafecta: number; exportacion: number; igv: number; descuentoGlobal: number; total: number };
+  /** Catálogo 51: 0101 venta interna, 0202 exportación de servicios de hospedaje a no domiciliados. */
+  tipoOperacion: '0101' | '0202';
+  /** Solo NC/ND: el comprobante que modifican y el motivo del catálogo 09 o 10. */
+  documentoModificado?: { tipo: '01' | '03'; serie: string; numero: number; motivo: string; sustento: string };
   claveIdempotencia: string;
 }
 
