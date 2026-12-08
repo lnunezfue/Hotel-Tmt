@@ -132,12 +132,18 @@ jobs:
           LFTP_PASSWORD: ${{ secrets.CPANEL_PASSWORD }}
         run: |
           lftp -e "set ftp:ssl-allow yes; set ssl:verify-certificate no; set net:max-retries 3; \
-                   mkdir -pf $SUB_WEB; mirror -R --delete --parallel=4 --verbose=1 web/dist $SUB_WEB; bye" \
+                   mkdir -pf $SUB_WEB; mirror -R --delete -x '^\\.well-known/' -x '^cgi-bin/' --parallel=4 --verbose=1 web/dist $SUB_WEB; bye" \
                --env-password -u "$CPANEL_USER" "$DOMINIO"
 
       - name: Verificación
         if: steps.secretos.outputs.listos == '1'
         run: |
           sleep 10
-          echo "Web:"; curl -sS -o /dev/null -w '%{http_code}\n' "https://$SUB_WEB.$DOMINIO/" || true
-          echo "API:"; curl -sS --max-time 30 "https://$SUB_API.$DOMINIO/api/health" || echo "(la API aún no responde por HTTPS: si el DNS acaba de crearse, Caddy pide el certificado en unos minutos)"
+          echo "Web (certificado válido y página):"
+          curl -sS -o /dev/null -w '%{http_code} · %{url_effective}\n' -L "https://$SUB_WEB.$DOMINIO/" || echo "::warning::El certificado de $SUB_WEB.$DOMINIO aún no está listo (AutoSSL del hosting tarda unos minutos)"
+          echo "Ruta interna de la web (debe dar 200):"; curl -sS -o /dev/null -w '%{http_code}\n' "https://$SUB_WEB.$DOMINIO/login" || true
+          echo "API:"; curl -sS --max-time 30 "https://$SUB_API.$DOMINIO/api/health"; echo
+          echo "CORS para la web:"
+          curl -sS -o /dev/null -D - -X OPTIONS "https://$SUB_API.$DOMINIO/api/auth/login" \
+               -H "Origin: https://$SUB_WEB.$DOMINIO" -H "Access-Control-Request-Method: POST" -H "Access-Control-Request-Headers: content-type" \
+            | grep -i "^HTTP\|access-control-allow" || true
