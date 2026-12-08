@@ -1,3 +1,5 @@
+import { API_BASE } from './base';
+
 /** Cliente HTTP tipado. La sesión viaja en una cookie httpOnly; el navegador nunca ve el token (RNF-14). */
 export class ApiError extends Error {
   constructor(public status: number, message: string, public codigo?: string, public motivo?: string) {
@@ -32,7 +34,7 @@ async function peticion<T>(ruta: string, init: RequestInit): Promise<T> {
     const { responder } = await import('../../demo/servidor');
     return responder<T>(ruta, init);
   }
-  const res = await fetch(`/api${ruta}`, {
+  const res = await fetch(`${API_BASE}${ruta}`, {
     credentials: 'include',
     ...init,
     headers: { 'Content-Type': 'application/json', ...(init.headers ?? {}) },

@@ -3,6 +3,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { api, ApiError, type Tablero } from '../../lib/api';
 import { useSesion } from '../auth/sesion';
 import { crearConexionTablero, crearControlVisibilidad, type EstadoConexion } from './conexion-tablero';
+import { API_BASE } from '../../lib/api/base';
 
 /**
  * Mantiene el tablero al día con los avisos del servidor (S-05). El flujo se corta tras 15 s con la pestaña oculta:
@@ -20,7 +21,7 @@ export function useTableroEnVivo(): EstadoConexion {
 
     const conexion = crearConexionTablero({
       abrir: (m) => {
-        const es = new EventSource('/api/hospedaje/tablero/eventos', { withCredentials: true });
+        const es = new EventSource(`${API_BASE}/hospedaje/tablero/eventos`, { withCredentials: true });
         es.onopen = () => m.alAbrir();
         es.onerror = () => m.alFallar();
         es.addEventListener('tablero', () => m.alAviso());
