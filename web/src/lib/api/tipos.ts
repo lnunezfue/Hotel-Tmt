@@ -228,7 +228,13 @@ export interface MetodoPago { id: number; codigo: string; descripcion: string; e
 export interface ResultadoCheckout { cerrada: boolean; comprobanteId: number | null; comprobante: string | null; total: string; descuento: string; vuelto: string }
 
 /** Cómo trabaja la sucursal (operación real): cobro al ingreso, consumos, limpieza y horas de salida. */
-export interface FranjaSalida { nombre: string; desde: string; hasta: string; salidaMaxima: string; diasDespues: number }
+export interface FranjaSalida {
+  nombre: string; desde: string; hasta: string; salidaMaxima: string; diasDespues: number;
+  /** Turnos a los que se aplica (vacío = todos los turnos por horas). */
+  turnoIds?: number[];
+  /** Duración de esos turnos, la resuelve la API. */
+  horas?: number[];
+}
 export interface Operacion {
   configurada: boolean;
   cobroAlIngreso: boolean;

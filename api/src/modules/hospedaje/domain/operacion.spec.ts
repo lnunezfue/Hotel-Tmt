@@ -86,3 +86,28 @@ describe('limpieza', () => {
     expect(() => validarMinutosLimpieza(2)).toThrow('de 5 a 240');
   });
 });
+
+describe('franjas por turno (gerencia 8/12)', () => {
+  const lima = (h: string) => new Date(`2026-12-08T${h}:00-05:00`);
+  const corta = { nombre: 'Tarde 3 h', desde: '12:00', hasta: '00:00', salidaMaxima: '00:00', diasDespues: 1, turnoIds: [1], horas: [3] };
+  const larga = { nombre: 'Tarde 6 h', desde: '12:00', hasta: '00:00', salidaMaxima: '06:00', diasDespues: 1, turnoIds: [2], horas: [6] };
+
+  it('cada turno usa la franja que lo nombra; sin turnos elegidos, se aplica a todos', () => {
+    expect(franjaDe(lima('20:00'), [corta, larga], 3)?.nombre).toBe('Tarde 3 h');
+    expect(franjaDe(lima('20:00'), [corta, larga], 6)?.nombre).toBe('Tarde 6 h');
+    expect(franjaDe(lima('20:00'), [corta, larga], 8)).toBeNull();
+    const todas = { ...corta, nombre: 'Todas', turnoIds: [], horas: [] };
+    expect(franjaDe(lima('20:00'), [todas], 8)?.nombre).toBe('Todas');
+  });
+
+  it('el tope de la franja solo limita a sus turnos', () => {
+    expect(() => salidaPorHoras(lima('22:00'), 3, 1, [corta, larga])).toThrow('Tarde 3 h');
+    expect(salidaPorHoras(lima('22:00'), 6, 1, [corta, larga]).salida).toEqual(new Date(lima('22:00').getTime() + 6 * 3_600_000));
+  });
+
+  it('dos franjas comparten horario solo con turnos distintos', () => {
+    expect(validarFranjas([corta, larga])).toHaveLength(2);
+    expect(() => validarFranjas([corta, { ...larga, turnoIds: [1, 2] }])).toThrow('turnos distintos');
+    expect(() => validarFranjas([corta, { ...larga, turnoIds: [] }])).toThrow('se cruzan');
+  });
+});

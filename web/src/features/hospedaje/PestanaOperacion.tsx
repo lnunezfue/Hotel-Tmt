@@ -32,6 +32,7 @@ export function PestanaOperacion() {
     onSuccess: (o) => { qc.setQueryData(['operacion'], o); qc.invalidateQueries({ queryKey: ['tablero'] }); setF(o); },
   });
   if (!f) return <p className="text-sm text-tinta-suave">Cargando…</p>;
+  const porHoras = (turnos.data ?? []).filter((t) => t.duracion_horas !== 24).sort((a, b) => a.duracion_horas - b.duracion_horas);
   const poner = (c: Partial<Operacion>) => { guardar.reset(); setF({ ...f, ...c }); };
   const ponerFranja = (i: number, c: Partial<FranjaSalida>) => poner({ franjas: f.franjas.map((x, j) => (j === i ? { ...x, ...c } : x)) });
 
@@ -51,23 +52,25 @@ export function PestanaOperacion() {
         </label>
         <div className="grid gap-3 sm:grid-cols-3">
           <Campo etiqueta="Limpieza (minutos)"><Entrada type="number" min={5} max={240} value={f.minutosLimpieza} disabled={!puedeEditar} onChange={(e) => poner({ minutosLimpieza: Number(e.target.value) })} /></Campo>
-          <Campo etiqueta="Salida de la noche"><Entrada type="time" value={f.horaSalidaNoche ?? '09:00'} disabled={!puedeEditar} onChange={(e) => poner({ horaSalidaNoche: e.target.value })} /></Campo>
+          <Campo etiqueta="Hora de salida de la noche completa" ayuda={`Quien paga la noche sale a esta hora del día siguiente (entra 22:00 → sale ${f.horaSalidaNoche ?? '09:00'}).`}>
+            <Entrada type="time" value={f.horaSalidaNoche ?? '09:00'} disabled={!puedeEditar} onChange={(e) => poner({ horaSalidaNoche: e.target.value })} />
+          </Campo>
           <Campo etiqueta="Turno que propone el check-in">
             <Selector value={f.turnoSugeridoId ?? ''} disabled={!puedeEditar} onChange={(e) => poner({ turnoSugeridoId: Number(e.target.value) || null })}>
-              <option value="">Noche</option>
+              <option value="">Noche completa</option>
               {turnos.data?.filter((t) => t.duracion_horas !== 24).map((t) => <option key={t.id} value={t.id}>{t.duracion_horas} horas</option>)}
             </Selector>
           </Campo>
         </div>
         <p className="text-xs text-tinta-suave">
-          El tablero avisa cuando una habitación pasa el tiempo de limpieza. La noche o turno completo sale a la hora indicada del día siguiente; quien entra de madrugada sale ese mismo día.
+          El tablero avisa cuando una habitación pasa el tiempo de limpieza. La <b>noche completa</b> es el turno de 24 h: sale a la hora indicada del día siguiente, salvo quien entra de madrugada con 3 horas o más por delante, que sale ese mismo día (entra 02:00 → sale {f.horaSalidaNoche ?? '09:00'} del mismo día).
         </p>
       </Card>
 
       <Card className="flex flex-col gap-3 p-5">
         <div>
           <h2 className="font-semibold">Hora máxima de salida según la hora del check-in</h2>
-          <p className="text-xs text-tinta-suave">Para estadías por horas: el sistema no vende horas que pasen la hora máxima de la franja en que entran.</p>
+          <p className="text-xs text-tinta-suave">Para estadías por horas: el sistema no vende horas que pasen la hora máxima de la franja en que entran. Cada franja puede aplicarse solo a algunos turnos; dos franjas pueden compartir horario si son para turnos distintos.</p>
         </div>
         {f.franjas.map((x, i) => (
           <div key={i} className="grid grid-cols-2 items-end gap-2 rounded-lg border border-borde p-2 sm:grid-cols-[1.4fr_1fr_1fr_1fr_1.2fr_auto]">
@@ -82,6 +85,25 @@ export function PestanaOperacion() {
               </Selector>
             </Campo>
             {puedeEditar && <button className="h-9 px-1 text-tinta-suave hover:text-ocupada" aria-label={`Quitar ${x.nombre}`} onClick={() => poner({ franjas: f.franjas.filter((_, j) => j !== i) })}>✕</button>}
+            <div className="col-span-full flex flex-wrap items-center gap-1.5 text-xs" role="group" aria-label={`Turnos de la franja ${x.nombre}`}>
+              <span className="mr-1 font-medium text-tinta-suave">Se aplica a:</span>
+              {porHoras.map((t) => {
+                const activo = (x.turnoIds ?? []).includes(t.id);
+                return (
+                  <button
+                    key={t.id}
+                    type="button"
+                    aria-pressed={activo}
+                    disabled={!puedeEditar}
+                    onClick={() => ponerFranja(i, { turnoIds: activo ? (x.turnoIds ?? []).filter((id) => id !== t.id) : [...(x.turnoIds ?? []), t.id] })}
+                    className={activo ? 'rounded-full border border-acento bg-acento-suave px-2.5 py-1 font-semibold text-acento' : 'rounded-full border border-borde bg-white px-2.5 py-1 text-tinta-suave hover:text-tinta'}
+                  >
+                    {activo ? '✓ ' : ''}{t.duracion_horas} horas
+                  </button>
+                );
+              })}
+              <span className="text-tinta-suave">{(x.turnoIds ?? []).length ? '' : '· sin elegir: todos los turnos por horas'}</span>
+            </div>
           </div>
         ))}
         {puedeEditar && (
