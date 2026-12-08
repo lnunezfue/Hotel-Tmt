@@ -4,6 +4,7 @@ import { JwtService, TokenExpiredError } from '@nestjs/jwt';
 import { CLAVE_TEMPORAL_KEY, PERMISO_KEY, PUBLICO_KEY } from './permisos.decorator';
 import { COOKIE_ACCESO } from './cookies';
 import { errorSesion } from './errores';
+import { RevocacionesSesion } from './infrastructure/revocaciones-sesion.redis';
 import { contextoActual } from '../../common/contexto-peticion';
 import { UsuarioAutenticado } from '../../common/usuario-actual.decorator';
 
@@ -30,7 +31,7 @@ function esUsuarioAutenticado(p: object): p is UsuarioAutenticado {
  */
 @Injectable()
 export class AuthGuard implements CanActivate {
-  constructor(private readonly jwt: JwtService, private readonly reflector: Reflector) {}
+  constructor(private readonly jwt: JwtService, private readonly reflector: Reflector, private readonly revocaciones: RevocacionesSesion) {}
 
   async canActivate(ctx: ExecutionContext): Promise<boolean> {
     const objetivo = [ctx.getHandler(), ctx.getClass()];
@@ -46,6 +47,8 @@ export class AuthGuard implements CanActivate {
       throw errorSesion(e instanceof TokenExpiredError ? 'ACCESO_EXPIRADO' : 'SIN_SESION');
     }
     if (!esUsuarioAutenticado(usuario)) throw errorSesion('SIN_SESION');
+    // Sesión revocada (p. ej. el usuario entró en otro dispositivo): que renueve, y la base le dirá por qué se cerró
+    if (await this.revocaciones.estaRevocado(usuario.sid, (usuario as { iat?: number }).iat ?? 0)) throw errorSesion('ACCESO_EXPIRADO');
 
     req.usuario = usuario;
     const contexto = contextoActual();

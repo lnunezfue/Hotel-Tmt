@@ -67,9 +67,10 @@ describe('Tablero en vivo (e2e)', () => {
     cookie = encabezadoCookies(cookiesDe(r1));
     sucursalId = r1.body.sucursalId as number;
 
-    // Segunda sesión del mismo usuario, en otra sucursal de la empresa.
-    const otra = await prisma.usuario_sucursal.findFirstOrThrow({ where: { usuario_id: u.id, sucursal_id: { not: sucursalId } } });
-    const r2 = await login();
+    // Una sesión de otro usuario, en otra sucursal de la empresa (cada usuario tiene una sola sesión: gerencia 8/12).
+    const u2 = await crearUsuarioPrueba(prisma, { permisos: ['habitacion.gestionar', 'habitacion.cambiar_estado', 'tarifa.editar'] });
+    const otra = await prisma.usuario_sucursal.findFirstOrThrow({ where: { usuario_id: u2.id, sucursal_id: { not: sucursalId } } });
+    const r2 = await request(a.getHttpServer()).post('/api/auth/login').send({ username: u2.username, password: u2.password });
     const c2 = cookiesDe(r2);
     const cambio = await request(a.getHttpServer()).post('/api/auth/sucursal').set('Cookie', encabezadoCookies(c2)).send({ sucursalId: otra.sucursal_id });
     expect(cambio.status).toBe(200);

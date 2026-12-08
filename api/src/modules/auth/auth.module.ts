@@ -8,6 +8,7 @@ import { AuthController } from './auth.controller';
 import { AuthGuard } from './auth.guard';
 import { AuthService } from './auth.service';
 import { UsuarioSesionRepository } from './infrastructure/usuario-sesion.repository';
+import { RevocacionesSesion } from './infrastructure/revocaciones-sesion.redis';
 
 @Module({
   imports: [
@@ -26,7 +27,7 @@ import { UsuarioSesionRepository } from './infrastructure/usuario-sesion.reposit
     }),
   ],
   controllers: [AuthController],
-  providers: [AuthService, SesionesService, UsuarioSesionRepository, { provide: APP_GUARD, useClass: AuthGuard }],
-  exports: [SesionesService],
+  providers: [AuthService, SesionesService, UsuarioSesionRepository, RevocacionesSesion, { provide: APP_GUARD, useClass: AuthGuard }],
+  exports: [SesionesService, RevocacionesSesion],
 })
 export class AuthModule {}

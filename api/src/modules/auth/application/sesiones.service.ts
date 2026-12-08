@@ -8,6 +8,7 @@ import { AuditoriaService } from '../../auditoria/application/auditoria.service'
 import { decidirRenovacion, MotivoRevocacion } from '../domain/renovacion';
 import { formatearToken, generarSecreto, hashesIguales, hashSecreto, parsearToken } from '../domain/token-renovacion';
 import { UsuarioSesionRepository } from '../infrastructure/usuario-sesion.repository';
+import { RevocacionesSesion } from '../infrastructure/revocaciones-sesion.redis';
 
 export interface Renovacion {
   valor: string;
@@ -61,6 +62,7 @@ export class SesionesService {
     private readonly prisma: PrismaService,
     private readonly auditoria: AuditoriaService,
     private readonly usuarios: UsuarioSesionRepository,
+    private readonly revocaciones: RevocacionesSesion,
   ) {}
 
   /** Crea la fila de sesión dentro de la transacción del login. Devuelve el valor de la cookie de renovación. */
@@ -95,7 +97,7 @@ export class SesionesService {
     if (!token) return SIN_SESION;
     const hashPresentado = hashSecreto(token.secreto);
 
-    return this.prisma.$transaction(async (tx): Promise<ResultadoRenovacion> => {
+    const r = await this.prisma.$transaction(async (tx): Promise<ResultadoRenovacion> => {
       const s = await this.bloquear(tx, token.sesionId);
       if (!s) return SIN_SESION;
       identificarEnContexto(s.usuario_id, s.sucursal_id);
@@ -145,6 +147,9 @@ export class SesionesService {
         renovacion: { valor: formatearToken(s.id, secreto), expiraAt: s.expira_at },
       };
     });
+    // Renovó: la sesión sigue viva y una marca que hubiera quedado de una revocación no confirmada sobra
+    if (r.tipo === 'OK') this.revocaciones.desmarcar(r.usuario.sid);
+    return r;
   }
 
   /**
@@ -251,6 +256,8 @@ export class SesionesService {
     ahora: Date,
   ): Promise<Denegacion> {
     await tx.sesion_usuario.update({ where: { id: s.id }, data: { revocada_at: ahora, motivo_revocacion: motivo } });
+    // El acceso de esa sesión deja de valer ya, no cuando venza (ver RevocacionesSesion)
+    this.revocaciones.marcar(s.id.toString());
     await this.auditoria.registrar(tx, {
       accion: 'auth.sesion_revocada',
       tabla: 'sesion_usuario',

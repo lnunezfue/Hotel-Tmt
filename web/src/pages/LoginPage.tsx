@@ -98,6 +98,7 @@ export function LoginPage() {
             <Button variante="primario" className="h-11" disabled={login.isPending || !username || !password}>
               {login.isPending ? 'Ingresando…' : 'Ingresar'}
             </Button>
+            <p className="text-xs text-tinta-suave">Cada usuario trabaja en un solo dispositivo a la vez: si tu usuario está abierto en otro equipo, al ingresar aquí se cerrará allá.</p>
           </form>
 
           {ACCESOS_DE_EJEMPLO && (
