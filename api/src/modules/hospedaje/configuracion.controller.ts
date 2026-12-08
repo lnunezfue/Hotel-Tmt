@@ -43,7 +43,10 @@ const NuevaTarifaSchema = z.object({
   turnoId: z.number().int().positive(),
   precio: z.number(),
   desde: Fecha.optional(),
+  /** Fin del precio (temporada); null o ausente = sin fin. */
+  hasta: Fecha.nullable().optional(),
 });
+const AlertasQuery = z.object({ dias: z.coerce.number().int().min(1).max(180).optional() });
 const Hora = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Usa HH:MM');
 // Las reglas (cruces, topes) las valida el dominio (operacion.ts); aquí solo la forma.
 const OperacionSchema = z.object({
@@ -52,7 +55,7 @@ const OperacionSchema = z.object({
   minutosLimpieza: z.number().int(),
   horaSalidaNoche: Hora,
   turnoSugeridoId: z.number().int().positive().nullable(),
-  franjas: z.array(z.object({ nombre: z.string().max(60), desde: Hora, hasta: Hora, salidaMaxima: Hora, diasDespues: z.number().int() })).max(8),
+  franjas: z.array(z.object({ nombre: z.string().max(60), desde: Hora, hasta: Hora, salidaMaxima: Hora, diasDespues: z.number().int(), turnoIds: z.array(z.number().int().positive()).max(20).optional() })).max(8),
 });
 const FechaQuery = z.object({ fecha: Fecha.optional() });
 
@@ -197,6 +200,12 @@ export class ConfiguracionController {
   @Get('tarifas/vigente')
   vigente(@UsuarioActual() u: UsuarioSesion, @Query(new ZodValidationPipe(ClaveTarifaSchema.merge(FechaQuery))) q: z.infer<typeof ClaveTarifaSchema> & { fecha?: string }) {
     return this.svc.precioVigente(ctx(u), q, q.fecha);
+  }
+
+  /** Precios que vencen o faltan en los próximos días (gerencia 8/12). */
+  @Get('tarifas/alertas')
+  alertas(@UsuarioActual() u: UsuarioSesion, @Query(new ZodValidationPipe(AlertasQuery)) q: z.infer<typeof AlertasQuery>) {
+    return this.svc.alertasTarifas(ctx(u), q.dias);
   }
 
   @Get('tarifas/historial')

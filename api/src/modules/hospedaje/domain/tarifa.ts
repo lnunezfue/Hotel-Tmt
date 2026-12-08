@@ -61,20 +61,64 @@ export function validarPrecio(precio: number): void {
   if (Math.round(precio * 100) !== precio * 100) throw new ReglaTarifaError('El precio admite como máximo dos decimales');
 }
 
+/** Cómo queda la línea de precios de una clave (sucursal, tipo, canal, turno) al cargar un precio para un rango. */
+export interface PlanTarifa {
+  /** Empezaban antes del rango: terminan el día anterior. */
+  cerrar: Array<{ id: number; hasta: string }>;
+  /** Empezaban dentro del rango y seguían después: empiezan al día siguiente del rango. */
+  mover: Array<{ id: number; desde: string }>;
+  /** El precio que regía antes del rango vuelve al terminar (temporada con «hasta»). */
+  continuar: Array<{ deId: number; desde: string; hasta: string | null }>;
+  /** Quedaban por completo dentro del rango: los reemplaza el precio nuevo. */
+  quitar: number[];
+}
+
 /**
- * Qué hacer para que una tarifa nueva rija desde `desde` con la misma clave (sucursal, tipo, canal, turno):
- * las vigentes que cubren esa fecha se cierran el día anterior (D6). Lanza si la fecha es pasada, si ya existe
- * una tarifa desde ese mismo día o si hay otra programada después (habría dos cambios superpuestos).
+ * Precio nuevo que rige de `desde` a `hasta` (gerencia 8/12; sin `hasta`, sin fin). Lo que se superpone se
+ * acomoda para que nunca haya dos precios el mismo día: lo anterior se cierra la víspera, lo que cae dentro se
+ * reemplaza y, en una temporada con fin, el precio de antes vuelve al día siguiente. No se tocan días pasados.
  */
-export function planificarTarifa(existentes: Vigencia[], desde: string, hoy: string): { cerrar: Array<{ id: number; hasta: string }> } {
+export function planificarTarifa(existentes: Vigencia[], desde: string, hoy: string, hasta: string | null = null): PlanTarifa {
   if (!esFecha(desde)) throw new ReglaTarifaError('Fecha de inicio no válida');
   if (desde < hoy) throw new ReglaTarifaError('La tarifa no puede regir desde una fecha pasada');
-  const activas = existentes.filter((t) => t.activo !== false);
-  if (activas.some((t) => t.desde === desde)) throw new ReglaTarifaError(`Ya hay una tarifa que rige desde el ${desde}`);
-  const posterior = tarifaProgramada(activas, desde);
-  if (posterior) throw new ReglaTarifaError(`Ya hay un cambio programado desde el ${posterior.desde}; prográmalo después de esa fecha`);
-  const hasta = sumarDias(desde, -1);
-  return { cerrar: activas.filter((t) => cubre(t, desde)).map((t) => ({ id: t.id, hasta })) };
+  if (hasta !== null) {
+    if (!esFecha(hasta)) throw new ReglaTarifaError('Fecha de fin no válida');
+    if (hasta < desde) throw new ReglaTarifaError('La fecha de fin no puede ser anterior a la de inicio');
+  }
+  const plan: PlanTarifa = { cerrar: [], mover: [], continuar: [], quitar: [] };
+  const despues = hasta === null ? null : sumarDias(hasta, 1);
+  for (const t of existentes) {
+    if (t.activo === false) continue;
+    const seCruza = (hasta === null || t.desde <= hasta) && (t.hasta === null || t.hasta >= desde);
+    if (!seCruza) continue;
+    const sigueDespues = despues !== null && (t.hasta === null || t.hasta >= despues);
+    if (t.desde < desde) {
+      plan.cerrar.push({ id: t.id, hasta: sumarDias(desde, -1) });
+      if (sigueDespues) plan.continuar.push({ deId: t.id, desde: despues!, hasta: t.hasta });
+    } else if (sigueDespues) {
+      plan.mover.push({ id: t.id, desde: despues! });
+    } else {
+      plan.quitar.push(t.id);
+    }
+  }
+  return plan;
+}
+
+/** Días de [desde, hasta] sin ningún precio activo: devuelve los tramos sin precio, en orden. */
+export function tramosSinPrecio(tarifas: Vigencia[], desde: string, hasta: string): Array<{ desde: string; hasta: string }> {
+  const activas = tarifas.filter((t) => t.activo !== false);
+  const tramos: Array<{ desde: string; hasta: string }> = [];
+  let dia = desde;
+  while (dia <= hasta) {
+    if (activas.some((t) => cubre(t, dia))) {
+      dia = sumarDias(dia, 1);
+      continue;
+    }
+    const inicio = dia;
+    while (dia <= hasta && !activas.some((t) => cubre(t, dia))) dia = sumarDias(dia, 1);
+    tramos.push({ desde: inicio, hasta: sumarDias(dia, -1) });
+  }
+  return tramos;
 }
 
 /** Instante en que empieza un día de Lima (`YYYY-MM-DD`, UTC−5 todo el año). */

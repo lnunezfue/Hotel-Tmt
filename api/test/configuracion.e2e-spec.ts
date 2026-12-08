@@ -116,14 +116,19 @@ describe('Configuración del hotel (e2e)', () => {
     const celda = matriz.body.celdas.find((c: { tipoId: number; canalId: number; turnoId: number }) => c.tipoId === tipo.id && c.canalId === canal.id && c.turnoId === turno.id);
     expect(celda).toMatchObject({ vigente: { precio: '80.00' }, programada: { precio: '95.50', desde: despues } });
 
-    // Reglas: fecha pasada, fecha repetida y cambio anterior a uno programado
+    // Reglas: fecha pasada y precio en cero no se aceptan
     expect((await http().post('/api/hospedaje/tarifas').set('Cookie', cookie).send({ ...clave, precio: 70, desde: sumarDias(hoy, -1) })).status).toBe(400);
-    expect((await http().post('/api/hospedaje/tarifas').set('Cookie', cookie).send({ ...clave, precio: 70, desde: despues })).status).toBe(400);
-    expect((await http().post('/api/hospedaje/tarifas').set('Cookie', cookie).send({ ...clave, precio: 70, desde: sumarDias(hoy, 5) })).status).toBe(400);
     expect((await http().post('/api/hospedaje/tarifas').set('Cookie', cookie).send({ ...clave, precio: 0 })).status).toBe(400);
 
     const historial = await http().get('/api/hospedaje/tarifas/historial').set('Cookie', cookie).query(clave);
     expect(historial.body.map((h: { precio: string }) => h.precio)).toEqual(['95.50', '80.00']);
     expect(await prisma.auditoria.count({ where: { accion: 'tarifa.crear', registro_id: BigInt(segunda.body.id as number) } })).toBe(1);
+
+    // Gerencia 8/12: un precio nuevo antes de un cambio programado ya no se rechaza; lo reemplaza
+    const reemplazo = await http().post('/api/hospedaje/tarifas').set('Cookie', cookie).send({ ...clave, precio: 70, desde: sumarDias(hoy, 5) });
+    expect(reemplazo.status).toBe(201);
+    expect(reemplazo.body.reemplazadas).toBe(1);
+    const final = await http().get('/api/hospedaje/tarifas/historial').set('Cookie', cookie).query(clave);
+    expect(final.body.map((h: { precio: string }) => h.precio)).toEqual(['70.00', '80.00']);
   });
 });
