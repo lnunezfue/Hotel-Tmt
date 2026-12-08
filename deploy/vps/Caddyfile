@@ -1,7 +1,0 @@
-# HTTPS automático para la API. flush_interval -1: el tablero en vivo (eventos) no se retiene en el proxy.
-{$API_DOMINIO} {
-	encode gzip
-	reverse_proxy api:3000 {
-		flush_interval -1
-	}
-}

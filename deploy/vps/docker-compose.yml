@@ -1,4 +1,4 @@
-# Producción en el VPS: MySQL, Redis, la API y Caddy (HTTPS automático con Let's Encrypt).
+# Producción en el VPS: MySQL, Redis y la API. El HTTPS lo pone el nginx del servidor (deploy/vps/nginx-api.conf + certbot).
 # La levanta deploy/vps/desplegar.sh; los secretos están en deploy/vps/.env (se genera en el VPS, nunca se sube).
 name: hotel
 
@@ -44,21 +44,9 @@ services:
       CORS_ORIGENES: ${CORS_ORIGENES}
       SUNAT_ENTORNO: BETA
       PSE_PROVEEDOR: simulado
-
-  caddy:
-    image: caddy:2
-    restart: unless-stopped
-    depends_on: [api]
-    ports: ["80:80", "443:443"]
-    environment:
-      API_DOMINIO: ${API_DOMINIO}
-    volumes:
-      - ./Caddyfile:/etc/caddy/Caddyfile:ro
-      - caddy_data:/data
-      - caddy_config:/config
+    # Solo en local: nginx publica la API por HTTPS
+    ports: ["127.0.0.1:${API_PUERTO:-3100}:3000"]
 
 volumes:
   mysql:
   redis:
-  caddy_data:
-  caddy_config:

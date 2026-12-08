@@ -1,4 +1,4 @@
-# Despliega el Sistema Hotelero: API en el VPS (Docker + Caddy con HTTPS) y la web en el cPanel (carpeta "hotel").
+# Despliega el Sistema Hotelero: API en el VPS (Docker, detrás del nginx del servidor con certbot) y la web en el cPanel (carpeta "hotel").
 # Corre a mano (Actions → Desplegar → Run workflow) o en cada cambio de main, solo si los secretos están cargados.
 # El repositorio es público: las contraseñas solo viven en los secretos VPS_PASSWORD y CPANEL_PASSWORD (GitHub las oculta)
 # y los secretos de la API (base, JWT) se generan dentro del VPS y nunca salen de ahí.
@@ -45,51 +45,62 @@ jobs:
           CPANEL_PASSWORD: ${{ secrets.CPANEL_PASSWORD }}
         run: |
           set -euo pipefail
-          cp() { curl -sS --fail-with-body -u "$CPANEL_USER:$CPANEL_PASSWORD" "https://$DOMINIO:2083/execute/$1" "${@:2}"; }
-          cp2() { curl -sS --fail-with-body -u "$CPANEL_USER:$CPANEL_PASSWORD" "https://$DOMINIO:2083/json-api/cpanel" --data-urlencode cpanel_jsonapi_apiversion=2 "$@"; }
+          # La API de cPanel no acepta usuario y clave directos (401): se entra como en el navegador y se usa la sesión
+          curl -sS -c cp.txt -o login.json --data-urlencode "user=$CPANEL_USER" --data-urlencode "pass=$CPANEL_PASSWORD" "https://$DOMINIO:2083/login/?login_only=1"
+          TOKEN=$(jq -r '.security_token // empty' login.json); rm -f login.json
+          [ -n "$TOKEN" ] || { echo "::error::No se pudo entrar al cPanel"; exit 1; }
+          echo "::add-mask::$TOKEN"
+          up() { curl -sS -b cp.txt "https://$DOMINIO:2083$TOKEN/execute/$1" "${@:2}"; }
+          api2() { curl -sS -b cp.txt "https://$DOMINIO:2083$TOKEN/json-api/cpanel" --data-urlencode cpanel_jsonapi_apiversion=2 "$@"; }
 
-          if cp DomainInfo/list_domains | jq -e --arg s "$SUB_WEB.$DOMINIO" '.data.sub_domains | index($s)' >/dev/null; then
+          if up DomainInfo/list_domains | jq -e --arg s "$SUB_WEB.$DOMINIO" '.data.sub_domains | index($s)' >/dev/null; then
             echo "Subdominio $SUB_WEB.$DOMINIO: ya existe"
           else
-            cp SubDomain/addsubdomain -G --data-urlencode "domain=$SUB_WEB" --data-urlencode "rootdomain=$DOMINIO" --data-urlencode "dir=$SUB_WEB" | jq -c '{status, errors}'
+            up SubDomain/addsubdomain -G --data-urlencode "domain=$SUB_WEB" --data-urlencode "rootdomain=$DOMINIO" --data-urlencode "dir=$SUB_WEB" | jq -c '{status, errors}'
           fi
 
-          if cp2 --data-urlencode cpanel_jsonapi_module=ZoneEdit --data-urlencode cpanel_jsonapi_func=fetchzone_records \
-                 --data-urlencode "domain=$DOMINIO" --data-urlencode type=A --data-urlencode "name=$SUB_API.$DOMINIO." \
+          if api2 --data-urlencode cpanel_jsonapi_module=ZoneEdit --data-urlencode cpanel_jsonapi_func=fetchzone_records \
+                  --data-urlencode "domain=$DOMINIO" --data-urlencode type=A --data-urlencode "name=$SUB_API.$DOMINIO." \
              | jq -e '.cpanelresult.data | length > 0' >/dev/null; then
             echo "DNS $SUB_API.$DOMINIO: ya existe"
           else
-            cp2 --data-urlencode cpanel_jsonapi_module=ZoneEdit --data-urlencode cpanel_jsonapi_func=add_zone_record \
-                --data-urlencode "domain=$DOMINIO" --data-urlencode "name=$SUB_API" --data-urlencode type=A \
-                --data-urlencode "address=$VPS_HOST" --data-urlencode ttl=300 | jq -c '.cpanelresult.data'
+            api2 --data-urlencode cpanel_jsonapi_module=ZoneEdit --data-urlencode cpanel_jsonapi_func=add_zone_record \
+                 --data-urlencode "domain=$DOMINIO" --data-urlencode "name=$SUB_API" --data-urlencode type=A \
+                 --data-urlencode "address=$VPS_HOST" --data-urlencode ttl=300 | jq -c '.cpanelresult | {data, error}'
           fi
-          echo "DNS público hoy: $(dig +short A "$SUB_API.$DOMINIO" @8.8.8.8 | tr '\n' ' ')"
+          # Certificado del subdominio de la web (AutoSSL del hosting)
+          up SSL/start_autossl_check | jq -c '{status, errors}' || true
+          rm -f cp.txt
 
-      - name: VPS · API (Docker, base de datos y HTTPS)
+          NS=$(dig +short NS "$DOMINIO" | head -1)
+          for i in $(seq 1 30); do
+            ip=$(dig +short A "$SUB_API.$DOMINIO" @"$NS" | head -1)
+            [ "$ip" = "$VPS_HOST" ] && { echo "DNS listo en $NS: $SUB_API.$DOMINIO → $ip"; break; }
+            [ "$i" = 30 ] && { echo "::error::$SUB_API.$DOMINIO no apunta a $VPS_HOST en $NS"; exit 1; }
+            sleep 10
+          done
+
+      - name: VPS · API (Docker, base de datos y nginx con HTTPS)
         if: steps.secretos.outputs.listos == '1'
+        timeout-minutes: 40
         env:
           SSHPASS: ${{ secrets.VPS_PASSWORD }}
           REPO: https://github.com/${{ github.repository }}.git
           RAMA: ${{ github.ref_name }}
         run: |
-          sshpass -e ssh -o StrictHostKeyChecking=accept-new -o ConnectTimeout=30 -o ServerAliveInterval=30 "$VPS_USER@$VPS_HOST" \
-            "REPO='$REPO' RAMA='$RAMA' API_DOMINIO='$SUB_API.$DOMINIO' FRONT_ORIGEN='https://$SUB_WEB.$DOMINIO' bash -s" <<'REMOTO'
+          # Primera línea: la contraseña para sudo (se lee con read, no queda en argumentos ni en el historial)
+          { printf '%s\n' "$SSHPASS"; cat <<REMOTO
           set -euo pipefail
-          if ! command -v docker >/dev/null; then
-            echo "== Instalando Docker"
-            curl -fsSL https://get.docker.com | sudo -n sh
-            sudo -n usermod -aG docker "$USER" || true
-          fi
-          command -v git >/dev/null || sudo -n apt-get install -y -qq git
+          export API_DOMINIO='$SUB_API.$DOMINIO' FRONT_ORIGEN='https://$SUB_WEB.$DOMINIO'
           if [ -d ~/hotel-tmt/.git ]; then
-            git -C ~/hotel-tmt fetch -q origin "$RAMA" && git -C ~/hotel-tmt checkout -q -B "$RAMA" "origin/$RAMA"
+            git -C ~/hotel-tmt fetch -q origin '$RAMA' && git -C ~/hotel-tmt checkout -q -B '$RAMA' 'origin/$RAMA'
           else
-            git clone -q --branch "$RAMA" "$REPO" ~/hotel-tmt
+            git clone -q --branch '$RAMA' '$REPO' ~/hotel-tmt
           fi
-          echo "Versión: $(git -C ~/hotel-tmt log -1 --format='%h %s')"
-          export API_DOMINIO FRONT_ORIGEN
-          bash ~/hotel-tmt/deploy/vps/desplegar.sh
+          echo "Versión: \$(git -C ~/hotel-tmt log -1 --format='%h %s')"
+          bash ~/hotel-tmt/deploy/vps/desplegar.sh </dev/null
           REMOTO
+          } | sshpass -e ssh -o StrictHostKeyChecking=accept-new -o ConnectTimeout=30 -o ServerAliveInterval=30 "$VPS_USER@$VPS_HOST" 'read -r PW; export PW; bash -s'
 
       - name: Web · compilar apuntando a la API
         if: steps.secretos.outputs.listos == '1'
