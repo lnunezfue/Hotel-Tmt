@@ -242,7 +242,7 @@ function TablaUsuarios({ gestiona, miId }: { gestiona: boolean; miId?: number })
             {confirmar.accion === 'restablecer' && (
               <>
                 <h3 className="font-semibold">Restablecer la contraseña de {confirmar.usuario.nombre}</h3>
-                <Campo etiqueta="Contraseña temporal" ayuda="Se cerrarán sus sesiones; al ingresar deberá crear una nueva.">
+                <Campo etiqueta="Contraseña temporal" ayuda="Entrégasela al usuario. Se cerrarán sus sesiones y, al ingresar con ella, deberá crear su propia contraseña (nadie más la verá).">
                   <Entrada value={claveNueva} onChange={(e) => setClaveNueva(e.target.value)} className="font-mono" />
                 </Campo>
               </>

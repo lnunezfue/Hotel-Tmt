@@ -43,7 +43,7 @@ export function CambiarClavePage({ obligatoria = false }: { obligatoria?: boolea
         <h1 className="text-xl font-bold">{obligatoria ? 'Crea tu contraseña' : 'Cambiar mi contraseña'}</h1>
         <p className="text-sm text-tinta-suave">
           {obligatoria
-            ? `Hola, ${sesion?.nombre}. Un administrador te asignó una contraseña temporal; cámbiala para empezar a trabajar.`
+            ? `Hola, ${sesion?.nombre}. Entraste con la contraseña temporal que te dio un administrador: crea la tuya para empezar a trabajar. Solo tú la conocerás; si la olvidas, un administrador puede darte otra temporal.`
             : 'Al cambiarla se cierran tus sesiones abiertas en otros equipos.'}
         </p>
       </div>
