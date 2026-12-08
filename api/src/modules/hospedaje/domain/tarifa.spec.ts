@@ -1,4 +1,4 @@
-import { esFecha, hoyLima, planificarTarifa, ReglaTarifaError, sumarDias, tarifaProgramada, tarifaVigente, validarPrecio } from './tarifa';
+import { esFecha, hoyLima, planificarTarifa, ReglaTarifaError, sumarDias, tarifaProgramada, tarifaVigente, tramosSinPrecio, validarPrecio } from './tarifa';
 
 const t = (id: number, desde: string, hasta: string | null = null, activo = true) => ({ id, desde, hasta, activo });
 
@@ -39,22 +39,44 @@ describe('tarifaVigente', () => {
 
 describe('planificarTarifa', () => {
   const hoy = '2026-11-09';
+  const vacio = { cerrar: [], mover: [], continuar: [], quitar: [] };
   it('cierra la vigente el día anterior', () => {
-    expect(planificarTarifa([t(1, '2026-01-01')], '2026-11-20', hoy)).toEqual({ cerrar: [{ id: 1, hasta: '2026-11-19' }] });
+    expect(planificarTarifa([t(1, '2026-01-01')], '2026-11-20', hoy)).toEqual({ ...vacio, cerrar: [{ id: 1, hasta: '2026-11-19' }] });
   });
   it('desde hoy también cierra la vigente (hasta ayer)', () => {
     expect(planificarTarifa([t(1, '2026-01-01')], hoy, hoy).cerrar).toEqual([{ id: 1, hasta: '2026-11-08' }]);
   });
-  it('sin tarifa previa no cierra nada', () => {
-    expect(planificarTarifa([], hoy, hoy).cerrar).toEqual([]);
+  it('sin tarifa previa no cambia nada', () => {
+    expect(planificarTarifa([], hoy, hoy)).toEqual(vacio);
   });
   it('no deja de lado tarifas ya cerradas antes', () => {
     expect(planificarTarifa([t(1, '2026-01-01', '2026-03-31'), t(2, '2026-04-01')], '2026-12-01', hoy).cerrar).toEqual([{ id: 2, hasta: '2026-11-30' }]);
   });
-  it('rechaza fechas pasadas, duplicadas o anteriores a un cambio programado', () => {
+  it('temporada con fin: corta el precio base y lo retoma al día siguiente', () => {
+    expect(planificarTarifa([t(1, '2026-01-01')], '2026-12-20', hoy, '2027-01-05')).toEqual({
+      ...vacio, cerrar: [{ id: 1, hasta: '2026-12-19' }], continuar: [{ deId: 1, desde: '2027-01-06', hasta: null }],
+    });
+  });
+  it('reemplaza lo programado dentro del rango y corre lo que sigue después', () => {
+    const plan = planificarTarifa([t(1, '2026-01-01', '2026-11-30'), t(2, '2026-12-01', '2026-12-10'), t(3, '2026-12-11')], '2026-11-25', hoy, '2026-12-15');
+    expect(plan).toEqual({ cerrar: [{ id: 1, hasta: '2026-11-24' }], mover: [{ id: 3, desde: '2026-12-16' }], continuar: [], quitar: [2] });
+  });
+  it('sin fin reemplaza también los cambios programados después', () => {
+    expect(planificarTarifa([t(1, '2026-01-01', '2026-11-19'), t(2, '2026-11-20')], '2026-11-15', hoy)).toEqual({ ...vacio, cerrar: [{ id: 1, hasta: '2026-11-14' }], quitar: [2] });
+  });
+  it('rechaza fechas pasadas o un fin antes del inicio', () => {
     expect(() => planificarTarifa([], '2026-11-08', hoy)).toThrow(ReglaTarifaError);
-    expect(() => planificarTarifa([t(1, '2026-11-20')], '2026-11-20', hoy)).toThrow('Ya hay una tarifa');
-    expect(() => planificarTarifa([t(1, '2026-01-01', '2026-11-19'), t(2, '2026-11-20')], '2026-11-15', hoy)).toThrow('cambio programado');
+    expect(() => planificarTarifa([], '2026-11-20', hoy, '2026-11-19')).toThrow('anterior a la de inicio');
+  });
+});
+
+describe('tramosSinPrecio', () => {
+  it('encuentra los días sin precio', () => {
+    expect(tramosSinPrecio([t(1, '2026-01-01', '2026-12-10'), t(2, '2026-12-15', '2026-12-20')], '2026-12-08', '2026-12-31')).toEqual([
+      { desde: '2026-12-11', hasta: '2026-12-14' },
+      { desde: '2026-12-21', hasta: '2026-12-31' },
+    ]);
+    expect(tramosSinPrecio([t(1, '2026-01-01')], '2026-12-08', '2026-12-31')).toEqual([]);
   });
 });
 

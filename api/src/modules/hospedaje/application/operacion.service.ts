@@ -19,7 +19,11 @@ export class OperacionService {
   async obtener(sucursalId: number): Promise<Operacion & { configurada: boolean }> {
     const [op, franjas] = await Promise.all([
       this.prisma.sucursal_operacion.findUnique({ where: { sucursal_id: sucursalId } }),
-      this.prisma.sucursal_franja_salida.findMany({ where: { sucursal_id: sucursalId }, orderBy: { desde: 'asc' } }),
+      this.prisma.sucursal_franja_salida.findMany({
+        where: { sucursal_id: sucursalId },
+        orderBy: [{ desde: 'asc' }, { id: 'asc' }],
+        include: { turnos: { include: { turno: { select: { duracion_horas: true } } }, orderBy: { turno_id: 'asc' } } },
+      }),
     ]);
     if (!op) return { ...OPERACION_POR_DEFECTO, configurada: false };
     return {
@@ -29,7 +33,10 @@ export class OperacionService {
       minutosLimpieza: op.minutos_limpieza,
       horaSalidaNoche: aHora(op.hora_salida_noche),
       turnoSugeridoId: op.turno_sugerido_id,
-      franjas: franjas.map((f) => ({ nombre: f.nombre, desde: aHora(f.desde), hasta: aHora(f.hasta), salidaMaxima: aHora(f.salida_maxima), diasDespues: f.dias_despues })),
+      franjas: franjas.map((f) => ({
+        nombre: f.nombre, desde: aHora(f.desde), hasta: aHora(f.hasta), salidaMaxima: aHora(f.salida_maxima), diasDespues: f.dias_despues,
+        turnoIds: f.turnos.map((t) => t.turno_id), horas: f.turnos.map((t) => t.turno.duracion_horas),
+      })),
     };
   }
 
@@ -46,6 +53,12 @@ export class OperacionService {
     if (d.turnoSugeridoId !== null && !(await this.prisma.turno.findFirst({ where: { id: d.turnoSugeridoId, activo: true } }))) {
       throw new BadRequestException('El turno sugerido no existe o está inactivo');
     }
+    // Las franjas son para turnos por horas: la noche completa tiene su propia hora de salida
+    const elegidos = [...new Set(franjas.flatMap((f) => f.turnoIds ?? []))];
+    if (elegidos.length) {
+      const validos = await this.prisma.turno.findMany({ where: { id: { in: elegidos }, activo: true, duracion_horas: { lt: 24 } }, select: { id: true } });
+      if (validos.length !== elegidos.length) throw new BadRequestException('Una franja tiene un turno que no existe, está inactivo o es la noche completa');
+    }
     const antes = await this.obtener(sucursalId);
     await this.prisma.$transaction(async (tx) => {
       const datos = {
@@ -54,9 +67,12 @@ export class OperacionService {
       };
       await tx.sucursal_operacion.upsert({ where: { sucursal_id: sucursalId }, create: { sucursal_id: sucursalId, ...datos }, update: datos });
       await tx.sucursal_franja_salida.deleteMany({ where: { sucursal_id: sucursalId } });
-      if (franjas.length) {
-        await tx.sucursal_franja_salida.createMany({
-          data: franjas.map((f) => ({ sucursal_id: sucursalId, nombre: f.nombre, desde: aTime(f.desde), hasta: aTime(f.hasta), salida_maxima: aTime(f.salidaMaxima), dias_despues: f.diasDespues })),
+      for (const f of franjas) {
+        await tx.sucursal_franja_salida.create({
+          data: {
+            sucursal_id: sucursalId, nombre: f.nombre, desde: aTime(f.desde), hasta: aTime(f.hasta), salida_maxima: aTime(f.salidaMaxima), dias_despues: f.diasDespues,
+            turnos: { create: (f.turnoIds ?? []).map((turno_id) => ({ turno_id })) },
+          },
         });
       }
       await this.auditoria.registrar(tx, { accion: 'operacion.configurar', tabla: 'sucursal_operacion', registroId: sucursalId, antes, despues: { ...d, franjas } });

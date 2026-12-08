@@ -52,3 +52,13 @@ export function leerConfigRedis(env: NodeJS.ProcessEnv = process.env): ConfigRed
   if (!/^rediss?:\/\//.test(url)) throw new Error('REDIS_URL debe empezar por redis:// o rediss://');
   return { url };
 }
+
+/**
+ * Orígenes de la interfaz cuando se sirve desde otro servidor que la API (CORS_ORIGENES, separados por coma).
+ * Vacío = misma ruta (/api) que la interfaz, sin CORS (DT-001 §4.6).
+ */
+export function leerOrigenesCors(env: NodeJS.ProcessEnv = process.env): string[] {
+  const lista = (env.CORS_ORIGENES ?? '').split(',').map((o) => o.trim().replace(/\/$/, '')).filter(Boolean);
+  for (const o of lista) if (!/^https?:\/\/[^/\s]+$/.test(o)) throw new Error(`CORS_ORIGENES: «${o}» no es un origen válido (p. ej. https://hotel.midominio.com)`);
+  return lista;
+}

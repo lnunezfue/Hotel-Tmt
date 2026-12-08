@@ -21,7 +21,22 @@ export interface Franja {
   salidaMaxima: string;
   /** 0 = el mismo día del check-in, 1 = el día siguiente */
   diasDespues: number;
+  /** Turnos a los que se aplica la franja (gerencia 8/12). Vacío o ausente = a todos los turnos por horas. */
+  turnoIds?: number[];
+  /** Duración en horas de esos turnos (la resuelve el servicio; la duración identifica al turno). */
+  horas?: number[];
 }
+
+/** La franja se aplica a un turno de esas horas: sin turnos elegidos, a todos. */
+export const aplicaA = (f: Franja, horasTurno?: number): boolean => horasTurno === undefined || !f.horas?.length || f.horas.includes(horasTurno);
+
+const turnosDe = (f: Franja) => [...new Set(f.turnoIds ?? [])];
+/** Dos franjas pueden compartir horario solo si son para turnos distintos (ambas con turnos elegidos y sin repetir). */
+const compatibles = (a: Franja, b: Franja) => {
+  const ta = turnosDe(a);
+  const tb = turnosDe(b);
+  return ta.length > 0 && tb.length > 0 && !ta.some((t) => tb.includes(t));
+};
 
 export interface Operacion {
   cobroAlIngreso: boolean;
@@ -86,18 +101,27 @@ export function validarFranjas(franjas: Franja[]): Franja[] {
     if (minutosDe(f.salidaMaxima) + f.diasDespues * MIN_DIA < hasta) {
       throw new ReglaOperacionError(`En la franja «${nombre}» la salida máxima (${f.salidaMaxima}) llega antes de que termine la franja (${f.hasta})`);
     }
-    return { ...f, nombre };
+    const turnoIds = turnosDe(f);
+    if (turnoIds.some((t) => !Number.isInteger(t) || t <= 0)) throw new ReglaOperacionError(`La franja «${nombre}» tiene un turno no válido`);
+    return { ...f, nombre, turnoIds };
   });
   limpias.sort((a, b) => minutosDe(a.desde) - minutosDe(b.desde));
-  for (let i = 1; i < limpias.length; i++) {
-    if (minutosDe(limpias[i].desde) < fin(limpias[i - 1])) throw new ReglaOperacionError(`Las franjas «${limpias[i - 1].nombre}» y «${limpias[i].nombre}» se cruzan`);
+  for (let i = 0; i < limpias.length; i++) {
+    for (let j = i + 1; j < limpias.length; j++) {
+      const [a, b] = [limpias[i], limpias[j]];
+      const cruzan = minutosDe(b.desde) < fin(a);
+      if (cruzan && !compatibles(a, b)) {
+        throw new ReglaOperacionError(`Las franjas «${a.nombre}» y «${b.nombre}» se cruzan; para que compartan horario, asígnales turnos distintos`);
+      }
+    }
   }
   return limpias;
 }
 
-export function franjaDe(checkin: Date, franjas: Franja[]): Franja | null {
+/** Franja del check-in para un turno de esas horas (sin horas: la primera que cubra la hora, como antes). */
+export function franjaDe(checkin: Date, franjas: Franja[], horasTurno?: number): Franja | null {
   const { minuto } = enLima(checkin);
-  return franjas.find((f) => minutosDe(f.desde) <= minuto && minuto < fin(f)) ?? null;
+  return franjas.find((f) => aplicaA(f, horasTurno) && minutosDe(f.desde) <= minuto && minuto < fin(f)) ?? null;
 }
 
 /** Hora máxima de salida para un check-in en esa franja. */
@@ -117,7 +141,7 @@ const formatoSalida = (checkin: Date, salida: Date) => {
  */
 export function salidaPorHoras(checkin: Date, horasTurno: number, turnos: number, franjas: Franja[]): { salida: Date; maxima: Date | null } {
   const salida = new Date(checkin.getTime() + horasTurno * turnos * 3_600_000);
-  const f = franjaDe(checkin, franjas);
+  const f = franjaDe(checkin, franjas, horasTurno);
   if (!f) return { salida, maxima: null };
   const maxima = salidaMaxima(checkin, f);
   if (salida.getTime() > maxima.getTime() + MARGEN_MINUTO_MS) {

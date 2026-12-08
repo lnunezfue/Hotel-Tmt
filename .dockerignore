@@ -1,0 +1,9 @@
+**/node_modules
+**/dist
+**/dist-demo
+.git
+web/*
+!web/package.json
+docs
+deploy/vps/.env
+**/.env

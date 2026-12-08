@@ -1,0 +1,132 @@
+# Despliega el Sistema Hotelero: API en el VPS (Docker + Caddy con HTTPS) y la web en el cPanel (carpeta "hotel").
+# Corre a mano (Actions → Desplegar → Run workflow) o en cada cambio de main, solo si los secretos están cargados.
+# El repositorio es público: las contraseñas solo viven en los secretos VPS_PASSWORD y CPANEL_PASSWORD (GitHub las oculta)
+# y los secretos de la API (base, JWT) se generan dentro del VPS y nunca salen de ahí.
+name: Desplegar
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+concurrency: { group: desplegar, cancel-in-progress: false }
+
+env:
+  VPS_HOST: 169.58.231.219
+  VPS_USER: deploy
+  DOMINIO: transportesmoquegua.com
+  SUB_WEB: hotel
+  SUB_API: api-hotel
+  CPANEL_USER: trans552
+
+jobs:
+  desplegar:
+    runs-on: ubuntu-latest
+    steps:
+      - name: ¿Están cargados los secretos?
+        id: secretos
+        env:
+          VPS_PASSWORD: ${{ secrets.VPS_PASSWORD }}
+          CPANEL_PASSWORD: ${{ secrets.CPANEL_PASSWORD }}
+        run: |
+          if [ -n "$VPS_PASSWORD" ] && [ -n "$CPANEL_PASSWORD" ]; then echo "listos=1" >> "$GITHUB_OUTPUT"
+          else echo "::warning::Faltan VPS_PASSWORD o CPANEL_PASSWORD: no se despliega."; fi
+
+      - uses: actions/checkout@v4
+        if: steps.secretos.outputs.listos == '1'
+
+      - name: Herramientas
+        if: steps.secretos.outputs.listos == '1'
+        run: sudo apt-get -qq update && sudo apt-get -qq install -y sshpass lftp dnsutils jq >/dev/null
+
+      - name: cPanel · subdominio de la web y DNS de la API
+        if: steps.secretos.outputs.listos == '1'
+        env:
+          CPANEL_PASSWORD: ${{ secrets.CPANEL_PASSWORD }}
+        run: |
+          set -euo pipefail
+          cp() { curl -sS --fail-with-body -u "$CPANEL_USER:$CPANEL_PASSWORD" "https://$DOMINIO:2083/execute/$1" "${@:2}"; }
+          cp2() { curl -sS --fail-with-body -u "$CPANEL_USER:$CPANEL_PASSWORD" "https://$DOMINIO:2083/json-api/cpanel" --data-urlencode cpanel_jsonapi_apiversion=2 "$@"; }
+
+          if cp DomainInfo/list_domains | jq -e --arg s "$SUB_WEB.$DOMINIO" '.data.sub_domains | index($s)' >/dev/null; then
+            echo "Subdominio $SUB_WEB.$DOMINIO: ya existe"
+          else
+            cp SubDomain/addsubdomain -G --data-urlencode "domain=$SUB_WEB" --data-urlencode "rootdomain=$DOMINIO" --data-urlencode "dir=$SUB_WEB" | jq -c '{status, errors}'
+          fi
+
+          if cp2 --data-urlencode cpanel_jsonapi_module=ZoneEdit --data-urlencode cpanel_jsonapi_func=fetchzone_records \
+                 --data-urlencode "domain=$DOMINIO" --data-urlencode type=A --data-urlencode "name=$SUB_API.$DOMINIO." \
+             | jq -e '.cpanelresult.data | length > 0' >/dev/null; then
+            echo "DNS $SUB_API.$DOMINIO: ya existe"
+          else
+            cp2 --data-urlencode cpanel_jsonapi_module=ZoneEdit --data-urlencode cpanel_jsonapi_func=add_zone_record \
+                --data-urlencode "domain=$DOMINIO" --data-urlencode "name=$SUB_API" --data-urlencode type=A \
+                --data-urlencode "address=$VPS_HOST" --data-urlencode ttl=300 | jq -c '.cpanelresult.data'
+          fi
+          echo "DNS público hoy: $(dig +short A "$SUB_API.$DOMINIO" @8.8.8.8 | tr '\n' ' ')"
+
+      - name: VPS · API (Docker, base de datos y HTTPS)
+        if: steps.secretos.outputs.listos == '1'
+        env:
+          SSHPASS: ${{ secrets.VPS_PASSWORD }}
+          REPO: https://github.com/${{ github.repository }}.git
+          RAMA: ${{ github.ref_name }}
+        run: |
+          sshpass -e ssh -o StrictHostKeyChecking=accept-new -o ConnectTimeout=30 -o ServerAliveInterval=30 "$VPS_USER@$VPS_HOST" \
+            "REPO='$REPO' RAMA='$RAMA' API_DOMINIO='$SUB_API.$DOMINIO' FRONT_ORIGEN='https://$SUB_WEB.$DOMINIO' bash -s" <<'REMOTO'
+          set -euo pipefail
+          if ! command -v docker >/dev/null; then
+            echo "== Instalando Docker"
+            curl -fsSL https://get.docker.com | sudo -n sh
+            sudo -n usermod -aG docker "$USER" || true
+          fi
+          command -v git >/dev/null || sudo -n apt-get install -y -qq git
+          if [ -d ~/hotel-tmt/.git ]; then
+            git -C ~/hotel-tmt fetch -q origin "$RAMA" && git -C ~/hotel-tmt checkout -q -B "$RAMA" "origin/$RAMA"
+          else
+            git clone -q --branch "$RAMA" "$REPO" ~/hotel-tmt
+          fi
+          echo "Versión: $(git -C ~/hotel-tmt log -1 --format='%h %s')"
+          export API_DOMINIO FRONT_ORIGEN
+          bash ~/hotel-tmt/deploy/vps/desplegar.sh
+          REMOTO
+
+      - name: Web · compilar apuntando a la API
+        if: steps.secretos.outputs.listos == '1'
+        run: |
+          corepack enable
+          pnpm install --frozen-lockfile --filter web...
+          VITE_API_URL="https://$SUB_API.$DOMINIO" pnpm --filter web build
+          cat > web/dist/.htaccess <<'HT'
+          Options -MultiViews
+          RewriteEngine On
+          RewriteCond %{HTTPS} off
+          RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [L,R=301]
+          RewriteCond %{REQUEST_FILENAME} !-f
+          RewriteCond %{REQUEST_FILENAME} !-d
+          RewriteRule ^ index.html [L]
+          <FilesMatch "index\.html$">
+            Header set Cache-Control "no-cache"
+          </FilesMatch>
+          <IfModule mod_expires.c>
+            ExpiresActive On
+            ExpiresByType application/javascript "access plus 1 year"
+            ExpiresByType text/css "access plus 1 year"
+          </IfModule>
+          HT
+
+      - name: cPanel · subir la web a la carpeta hotel
+        if: steps.secretos.outputs.listos == '1'
+        env:
+          LFTP_PASSWORD: ${{ secrets.CPANEL_PASSWORD }}
+        run: |
+          lftp -e "set ftp:ssl-allow yes; set ssl:verify-certificate no; set net:max-retries 3; \
+                   mkdir -pf $SUB_WEB; mirror -R --delete --parallel=4 --verbose=1 web/dist $SUB_WEB; bye" \
+               --env-password -u "$CPANEL_USER" "$DOMINIO"
+
+      - name: Verificación
+        if: steps.secretos.outputs.listos == '1'
+        run: |
+          sleep 10
+          echo "Web:"; curl -sS -o /dev/null -w '%{http_code}\n' "https://$SUB_WEB.$DOMINIO/" || true
+          echo "API:"; curl -sS --max-time 30 "https://$SUB_API.$DOMINIO/api/health" || echo "(la API aún no responde por HTTPS: si el DNS acaba de crearse, Caddy pide el certificado en unos minutos)"

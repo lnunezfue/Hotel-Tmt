@@ -5,6 +5,7 @@ const MENSAJES: Record<string, string> = {
   USUARIO_INACTIVO: 'Tu usuario fue desactivado. Consulta con un administrador.',
   ADMIN: 'Un administrador cerró tu sesión.',
   CAMBIO_CLAVE: 'Tu contraseña cambió. Vuelve a ingresar con la nueva.',
+  OTRO_DISPOSITIVO: 'Tu usuario ingresó en otro dispositivo, así que cerramos esta sesión. Si no fuiste tú, avisa a un administrador.',
 };
 
 /** Texto para el aviso de la pantalla de ingreso; null si el motivo no se muestra. */

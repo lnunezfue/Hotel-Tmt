@@ -392,7 +392,7 @@ export class EstanciasService {
         if (actual.estado !== 'ACTIVA') throw new ConflictException('La estadía ya terminó');
         const nueva = salidaExtendida(actual.checkout_previsto, e.turno.duracion_horas, turnos);
         // La extensión por horas tampoco pasa la hora máxima de la franja en que entró (operación real)
-        const f = e.turno.duracion_horas === 24 ? null : franjaDe(actual.checkin_at, op.franjas);
+        const f = e.turno.duracion_horas === 24 ? null : franjaDe(actual.checkin_at, op.franjas, e.turno.duracion_horas);
         if (f && nueva.getTime() > salidaMaxima(actual.checkin_at, f).getTime() + MARGEN_MINUTO_MS) {
           const max = salidaMaxima(actual.checkin_at, f);
           const caben = Math.floor((max.getTime() + MARGEN_MINUTO_MS - actual.checkout_previsto.getTime()) / (e.turno.duracion_horas * 3_600_000));

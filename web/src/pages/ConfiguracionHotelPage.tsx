@@ -9,6 +9,7 @@ import { Card } from '../components/ui/Card';
 import { Button } from '../components/ui/Button';
 import { Aviso, Campo, Entrada, PanelLateral, Pestanas, Pildora, Selector } from '../components/ui/form';
 import { PestanaOperacion } from '../features/hospedaje/PestanaOperacion';
+import { useAlertasTarifas, type AlertasTarifas } from '../features/hospedaje/alertas-tarifas';
 
 interface Piso { id: number; numero: number; nombre: string; activo: boolean; habitaciones: number }
 interface Tipo { id: number; nombre: string; descripcion: string | null; capacidadAdultos: number; capacidadNinos: number; activo: boolean; habitaciones: number }
@@ -423,6 +424,28 @@ function PestanaTurnos() {
 
 // ── Tarifas ─────────────────────────────────────────────────────
 
+/** Avisos de precios que faltan o vencen en los próximos 30 días (gerencia 8/12). */
+function AvisosPrecios({ a }: { a: AlertasTarifas }) {
+  const total = a.sinPrecio.length + a.tiposSinPrecio.length + a.turnosSinPrecio.length;
+  if (!total) return null;
+  return (
+    <Aviso>
+      <div className="flex flex-col gap-1">
+        <b>Hay precios que faltan o vencen en los próximos 30 días</b>
+        {a.tiposSinPrecio.length > 0 && <span>Habitaciones sin ningún precio hoy: {a.tiposSinPrecio.map((t) => t.nombre).join(', ')}.</span>}
+        {a.turnosSinPrecio.length > 0 && <span>Turnos sin ningún precio hoy: {a.turnosSinPrecio.map((t) => t.nombre).join(', ')}.</span>}
+        {a.sinPrecio.slice(0, 6).map((x) => (
+          <span key={`${x.tipoId}-${x.canalId}-${x.turnoId}`}>
+            {x.tipo} · {x.turno} · {x.canal}: {x.yaSinPrecio ? 'sin precio hoy' : `sin precio desde el ${fechaCorta(x.desde)}`}{x.hasta ? ` hasta el ${fechaCorta(x.hasta)}` : ''}
+          </span>
+        ))}
+        {a.sinPrecio.length > 6 && <span>Y {a.sinPrecio.length - 6} más (marcados con ⚠ en la tabla).</span>}
+        <span className="text-xs">Sin precio no se puede hacer el check-in ni reservar esa habitación en ese turno.</span>
+      </div>
+    </Aviso>
+  );
+}
+
 function EditorTarifa({ tipo, canal, turno, celda, hoy, puedeEditar, onListo }: { tipo: Tipo; canal: Canal; turno: Turno; celda?: Celda; hoy: string; puedeEditar: boolean; onListo: (m: string) => void }) {
   const qc = useQueryClient();
   const clave = { tipoId: tipo.id, canalId: canal.id, turnoId: turno.id };
@@ -431,10 +454,22 @@ function EditorTarifa({ tipo, canal, turno, celda, hoy, puedeEditar, onListo }: 
     queryFn: () => api<Array<{ id: number; precio: string; desde: string; hasta: string | null }>>(`/hospedaje/tarifas/historial?${new URLSearchParams(Object.entries(clave).map(([k, v]) => [k, String(v)]))}`),
   });
   const [precio, setPrecio] = useState(celda?.vigente?.precio ?? '');
-  const [desde, setDesde] = useState(celda?.programada ? '' : hoy);
+  const [desde, setDesde] = useState(hoy);
+  const [conFin, setConFin] = useState(false);
+  const [hasta, setHasta] = useState('');
   const crear = useMutation({
-    mutationFn: () => api<{ precio: string; desde: string }>('/hospedaje/tarifas', json('POST', { ...clave, precio: Number(precio), desde })),
-    onSuccess: (r) => { qc.invalidateQueries({ queryKey: ['config'] }); onListo(`${tipo.nombre} · ${turno.nombre} · ${canal.nombre}: ${soles(r.precio)} desde el ${fechaCorta(r.desde)}.`); },
+    mutationFn: () =>
+      api<{ precio: string; desde: string; hasta: string | null; reemplazadas: number; retoma: { precio: string; desde: string } | null }>(
+        '/hospedaje/tarifas',
+        json('POST', { ...clave, precio: Number(precio), desde, hasta: conFin ? hasta : null }),
+      ),
+    onSuccess: (r) => {
+      qc.invalidateQueries({ queryKey: ['config'] });
+      qc.invalidateQueries({ queryKey: ['tarifas', 'alertas'] });
+      const rango = r.hasta ? `del ${fechaCorta(r.desde)} al ${fechaCorta(r.hasta)}` : `desde el ${fechaCorta(r.desde)}`;
+      const despues = r.retoma ? ` Después vuelve a ${soles(r.retoma.precio)}.` : r.hasta ? ' Después del último día queda sin precio: el sistema lo avisará.' : '';
+      onListo(`${tipo.nombre} · ${turno.nombre} · ${canal.nombre}: ${soles(r.precio)} ${rango}.${despues}`);
+    },
   });
   const n = Number(precio);
   return (
@@ -447,14 +482,30 @@ function EditorTarifa({ tipo, canal, turno, celda, hoy, puedeEditar, onListo }: 
       </div>
       {puedeEditar ? (
         <form className="flex flex-col gap-3" onSubmit={(e) => { e.preventDefault(); crear.mutate(); }}>
-          <h3 className="text-sm font-semibold">Programar un precio nuevo</h3>
+          <h3 className="text-sm font-semibold">Cambiar el precio</h3>
+          <Campo etiqueta="Precio (S/, con IGV)"><Entrada type="number" step="0.01" min="0.01" value={precio} onChange={(e) => setPrecio(e.target.value)} required /></Campo>
           <div className="grid grid-cols-2 gap-3">
-            <Campo etiqueta="Precio (S/, con IGV)"><Entrada type="number" step="0.01" min="0.01" value={precio} onChange={(e) => setPrecio(e.target.value)} required /></Campo>
-            <Campo etiqueta="Rige desde"><Entrada type="date" min={hoy} value={desde} onChange={(e) => setDesde(e.target.value)} required /></Campo>
+            <Campo etiqueta="Desde"><Entrada type="date" min={hoy} value={desde} onChange={(e) => setDesde(e.target.value)} required /></Campo>
+            <Campo etiqueta="Hasta">
+              {conFin ? (
+                <Entrada type="date" min={desde || hoy} value={hasta} onChange={(e) => setHasta(e.target.value)} required aria-label="Hasta" />
+              ) : (
+                <div className="flex h-9 items-center text-sm text-tinta-suave">Sin fin</div>
+              )}
+            </Campo>
           </div>
-          <p className="text-xs text-tinta-suave">El precio actual sigue vigente hasta el día anterior. Las reservas ya registradas conservan su precio.</p>
+          <label className="flex items-center gap-2 text-sm">
+            <input type="checkbox" checked={conFin} onChange={(e) => { setConFin(e.target.checked); if (!e.target.checked) setHasta(''); }} />
+            Solo por un tiempo (temporada, feriado, promoción)
+          </label>
+          <p className="text-xs text-tinta-suave">
+            {conFin
+              ? 'En esas fechas rige este precio; al terminar vuelve el que estaba antes.'
+              : 'El precio anterior sigue hasta la víspera; los cambios ya programados después se reemplazan.'}{' '}
+            Las reservas ya registradas conservan su precio.
+          </p>
           {crear.error && <Aviso>{crear.error.message}</Aviso>}
-          <Button variante="primario" type="submit" disabled={!(n > 0) || !desde || crear.isPending}>Guardar tarifa</Button>
+          <Button variante="primario" type="submit" disabled={!(n > 0) || !desde || (conFin && !hasta) || crear.isPending}>Guardar precio</Button>
         </form>
       ) : (
         <Aviso tipo="info">Tu rol puede ver las tarifas pero no cambiarlas (permiso «tarifa.editar»).</Aviso>
@@ -487,6 +538,8 @@ function PestanaTarifas() {
   const canal = canales.data?.find((c) => c.id === canalId) ?? canales.data?.[0];
   const celda = (tipoId: number, turnoId: number) => matriz.data?.celdas.find((c) => c.tipoId === tipoId && c.canalId === canal?.id && c.turnoId === turnoId);
   const tiposActivos = tipos.data?.filter((t) => t.activo) ?? [];
+  const alertas = useAlertasTarifas();
+  const alertaDe = (tipoId: number, turnoId: number) => alertas.data?.sinPrecio.find((a) => a.tipoId === tipoId && a.canalId === canal?.id && a.turnoId === turnoId);
 
   return (
     <div className="flex flex-col gap-4">
@@ -498,6 +551,7 @@ function PestanaTarifas() {
       </div>
       {aviso && <Aviso tipo="ok">{aviso}</Aviso>}
       {matriz.error && <Aviso>{matriz.error.message}</Aviso>}
+      {alertas.data && <AvisosPrecios a={alertas.data} />}
       <Card className="overflow-x-auto">
         <table className="w-full min-w-[640px] text-sm">
           <thead className="bg-fondo text-left text-xs tracking-wide text-tinta-suave uppercase">
@@ -518,6 +572,9 @@ function PestanaTarifas() {
                       >
                         <span className="block font-semibold tabular-nums">{c?.vigente ? soles(c.vigente.precio) : '—'}</span>
                         {c?.programada && <span className="block text-[11px] text-acento">→ {soles(c.programada.precio)} el {fechaCorta(c.programada.desde)}</span>}
+                        {!fecha && alertaDe(t.id, tu.id) && (
+                          <span className="block text-[11px] font-semibold text-ocupada">⚠ sin precio {alertaDe(t.id, tu.id)!.yaSinPrecio ? 'hoy' : `desde el ${fechaCorta(alertaDe(t.id, tu.id)!.desde)}`}</span>
+                        )}
                       </button>
                     </td>
                   );
@@ -527,7 +584,7 @@ function PestanaTarifas() {
           </tbody>
         </table>
       </Card>
-      <p className="text-xs text-tinta-suave">Precios con IGV de la sucursal activa. Haz clic en una celda para ver su historial o programar un cambio.</p>
+      <p className="text-xs text-tinta-suave">Precios con IGV de la sucursal activa. Haz clic en una celda para cambiar el precio, por un tiempo o sin fin, y ver su historial.</p>
       <PanelLateral titulo={sel ? `Tarifa ${sel.tipo.nombre}` : ''} abierto={!!sel && !!canal} onCerrar={() => setSel(null)}>
         {sel && canal && matriz.data && (
           <EditorTarifa
@@ -549,7 +606,8 @@ function PestanaTarifas() {
 type Pestana = 'habitaciones' | 'pisos' | 'tipos' | 'canales' | 'turnos' | 'tarifas' | 'operacion';
 
 export function ConfiguracionHotelPage() {
-  const [pestana, setPestana] = useState<Pestana>('habitaciones');
+  // ?pestana=tarifas abre directo esa pestaña (enlace del aviso de precios del tablero)
+  const [pestana, setPestana] = useState<Pestana>(() => (new URLSearchParams(window.location.hash.split('?')[1] ?? window.location.search).get('pestana') as Pestana | null) ?? 'habitaciones');
   return (
     <div className="flex flex-col gap-6">
       <header>

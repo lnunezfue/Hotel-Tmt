@@ -8,6 +8,7 @@ import { Button } from '../components/ui/Button';
 import { Aviso, Campo, Entrada, Selector } from '../components/ui/form';
 import { VistaGrafico } from '../features/reportes/Graficos';
 import { agruparGraficos, consulta, rangoRapido, RANGOS, valorTexto, type EntradaCatalogo, type RangoRapido, type Reporte, type Tabla, type Tarjeta } from '../features/reportes/reporte';
+import { API_BASE } from '../lib/api/base';
 
 const DEMO = import.meta.env.VITE_DEMO === '1';
 const ESTADOS_RESERVA = ['PENDIENTE', 'CONFIRMADA', 'EN_CURSO', 'FINALIZADA', 'CANCELADA', 'NO_SHOW'];
@@ -191,7 +192,7 @@ export function ReportesPage() {
                 <Button disabled title="Necesita la API real">Descargar Excel</Button>
               ) : (
                 <a
-                  href={`/api/reportes/${codigo}/xlsx${q}`}
+                  href={`${API_BASE}/reportes/${codigo}/xlsx${q}`}
                   className={clsx('inline-flex h-9 items-center rounded-lg border border-borde bg-white px-4 text-sm font-medium hover:bg-fondo', !r && 'pointer-events-none opacity-50')}
                   aria-disabled={!r}
                 >

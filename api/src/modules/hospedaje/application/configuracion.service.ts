@@ -10,7 +10,9 @@ import {
   hoyLima,
   planificarTarifa,
   ReglaTarifaError,
+  sumarDias,
   tarifaProgramada,
+  tramosSinPrecio,
   tarifaVigente,
   validarPrecio,
   Vigencia,
@@ -442,17 +444,33 @@ export class ConfiguracionService {
       include: { moneda: { select: { codigo_iso: true, simbolo: true } } },
     });
     const v = tarifaVigente(filas.map(comoVigencia), dia);
-    if (!v) throw new NotFoundException('No hay una tarifa vigente para esa combinación y fecha');
+    if (!v) {
+      // Aviso que se entienda en recepción: qué falta y dónde se carga (gerencia 8/12)
+      const [tipo, canal, turno] = await Promise.all([
+        this.prisma.tipo_habitacion.findUnique({ where: { id: k.tipoId }, select: { nombre: true } }),
+        this.prisma.canal_venta.findUnique({ where: { id: k.canalId }, select: { nombre: true } }),
+        this.prisma.turno.findUnique({ where: { id: k.turnoId }, select: { nombre: true } }),
+      ]);
+      throw new NotFoundException({
+        message: `La habitación ${tipo?.nombre ?? ''} no tiene precio para «${turno?.nombre ?? 'ese turno'}» por ${canal?.nombre ?? 'ese canal'} el ${dia}. Pide a administración que lo cargue en Hotel y tarifas → Tarifas.`,
+        codigo: 'SIN_PRECIO',
+      });
+    }
     const f = filas.find((x) => x.id === v.id)!;
     return { tarifaId: f.id, precio: f.precio.toFixed(2), moneda: f.moneda.codigo_iso, simbolo: f.moneda.simbolo, desde: v.desde, hasta: v.hasta, fecha: dia };
   }
 
-  /** Programa un precio nuevo; la tarifa que regía se cierra el día anterior (D6). */
-  async crearTarifa(c: ContextoSucursal, d: ClaveTarifa & { precio: number; desde?: string }) {
+  /**
+   * Carga un precio para un rango de fechas (gerencia 8/12; sin `hasta`, sin fin). Lo anterior se cierra la víspera,
+   * lo que queda dentro se reemplaza y, en una temporada con fin, el precio de antes vuelve al día siguiente.
+   * Las reservas guardan su propio precio: cambiar una tarifa no altera las ya registradas.
+   */
+  async crearTarifa(c: ContextoSucursal, d: ClaveTarifa & { precio: number; desde?: string; hasta?: string | null }) {
     try {
       validarPrecio(d.precio);
       const hoy = hoyLima();
       const desde = d.desde ?? hoy;
+      const hasta = d.hasta ?? null;
       await this.validarClave(c, d);
       const pen = await this.prisma.moneda.findUniqueOrThrow({ where: { codigo_iso: 'PEN' } });
       return await this.prisma.$transaction(async (tx) => {
@@ -460,33 +478,95 @@ export class ConfiguracionService {
         await tx.$queryRaw`SELECT id FROM tarifa WHERE sucursal_id = ${c.sucursalId} AND tipo_habitacion_id = ${d.tipoId} AND canal_venta_id = ${d.canalId} AND turno_id = ${d.turnoId} FOR UPDATE`;
         const existentes = await tx.tarifa.findMany({
           where: { sucursal_id: c.sucursalId, tipo_habitacion_id: d.tipoId, canal_venta_id: d.canalId, turno_id: d.turnoId },
+          include: { _count: { select: { reserva_habitacion: true } } },
         });
-        const plan = planificarTarifa(existentes.map(comoVigencia), desde, hoy);
+        const plan = planificarTarifa(existentes.map(comoVigencia), desde, hoy, hasta);
+        const porId = new Map(existentes.map((e) => [e.id, e]));
+        // Lo reemplazado se borra; si ya se usó en una reserva se conserva inactivo (la reserva tiene su propio precio)
+        for (const id of plan.quitar) {
+          const e = porId.get(id)!;
+          if (e._count.reserva_habitacion > 0) {
+            if (fechaDeDb(e.vigente_desde) === desde) throw new ConflictException(`El precio que rige desde el ${desde} ya se usó en reservas; carga el nuevo desde el día siguiente`);
+            await tx.tarifa.update({ where: { id }, data: { activo: false } });
+          } else {
+            await tx.tarifa.delete({ where: { id } });
+          }
+        }
         for (const x of plan.cerrar) await tx.tarifa.update({ where: { id: x.id }, data: { vigente_hasta: fechaADb(x.hasta) } });
+        for (const x of plan.mover) await tx.tarifa.update({ where: { id: x.id }, data: { vigente_desde: fechaADb(x.desde) } });
         const nueva = await tx.tarifa.create({
           data: {
-            sucursal_id: c.sucursalId,
-            tipo_habitacion_id: d.tipoId,
-            canal_venta_id: d.canalId,
-            turno_id: d.turnoId,
-            moneda_id: pen.id,
-            precio: new Prisma.Decimal(d.precio.toFixed(2)),
-            vigente_desde: fechaADb(desde),
+            sucursal_id: c.sucursalId, tipo_habitacion_id: d.tipoId, canal_venta_id: d.canalId, turno_id: d.turnoId, moneda_id: pen.id,
+            precio: new Prisma.Decimal(d.precio.toFixed(2)), vigente_desde: fechaADb(desde), vigente_hasta: hasta ? fechaADb(hasta) : null,
           },
         });
+        const retoma = [];
+        for (const x of plan.continuar) {
+          const base = porId.get(x.deId)!;
+          await tx.tarifa.create({
+            data: {
+              sucursal_id: c.sucursalId, tipo_habitacion_id: d.tipoId, canal_venta_id: d.canalId, turno_id: d.turnoId, moneda_id: base.moneda_id,
+              precio: base.precio, vigente_desde: fechaADb(x.desde), vigente_hasta: x.hasta ? fechaADb(x.hasta) : null,
+            },
+          });
+          retoma.push({ precio: base.precio.toFixed(2), desde: x.desde, hasta: x.hasta });
+        }
         const anterior = existentes.find((e) => plan.cerrar.some((x) => x.id === e.id));
         await this.auditoria.registrar(tx, {
           accion: 'tarifa.crear',
           tabla: 'tarifa',
           registroId: nueva.id,
           antes: anterior ? { id: anterior.id, precio: anterior.precio, desde: fechaDeDb(anterior.vigente_desde) } : null,
-          despues: { precio: nueva.precio, desde, cerradas: plan.cerrar },
+          despues: { precio: nueva.precio, desde, hasta, cerradas: plan.cerrar, movidas: plan.mover, reemplazadas: plan.quitar, retoma },
         });
-        return { id: nueva.id, precio: nueva.precio.toFixed(2), desde, cerradas: plan.cerrar };
+        return { id: nueva.id, precio: nueva.precio.toFixed(2), desde, hasta, cerradas: plan.cerrar, reemplazadas: plan.quitar.length, retoma: retoma[0] ?? null };
       });
     } catch (e) {
       traducir(e, 'Ya hay una tarifa con esa fecha de inicio');
     }
+  }
+
+  /**
+   * Avisos de precios (gerencia 8/12) para los próximos `dias`: combinaciones con precio que se quedan sin él
+   * (vence o hay un hueco), tipos de habitación de la sucursal sin ningún precio y turnos activos sin precio.
+   */
+  async alertasTarifas(c: ContextoSucursal, dias = 30) {
+    const hoy = hoyLima();
+    const fin = sumarDias(hoy, dias);
+    const [tipos, canales, turnos, filas] = await Promise.all([
+      this.prisma.tipo_habitacion.findMany({
+        where: { empresa_id: c.empresaId, activo: true, habitacion: { some: { sucursal_id: c.sucursalId, activo: true } } },
+        select: { id: true, nombre: true },
+        orderBy: { nombre: 'asc' },
+      }),
+      this.prisma.canal_venta.findMany({ where: { empresa_id: c.empresaId, activo: true }, select: { id: true, nombre: true } }),
+      this.prisma.turno.findMany({ where: { activo: true }, select: { id: true, nombre: true, duracion_horas: true }, orderBy: { duracion_horas: 'asc' } }),
+      this.prisma.tarifa.findMany({ where: { sucursal_id: c.sucursalId, activo: true } }),
+    ]);
+    const nombre = <T extends { id: number }>(xs: T[], id: number) => xs.find((x) => x.id === id);
+    const grupos = new Map<string, typeof filas>();
+    for (const f of filas) {
+      if (!nombre(tipos, f.tipo_habitacion_id) || !nombre(canales, f.canal_venta_id) || !nombre(turnos, f.turno_id)) continue;
+      const k = `${f.tipo_habitacion_id}-${f.canal_venta_id}-${f.turno_id}`;
+      grupos.set(k, [...(grupos.get(k) ?? []), f]);
+    }
+    const sinPrecio = [...grupos.values()].flatMap((g) => {
+      const tramo = tramosSinPrecio(g.map(comoVigencia), hoy, fin)[0];
+      if (!tramo) return [];
+      const f = g[0];
+      return [{
+        tipoId: f.tipo_habitacion_id, tipo: nombre(tipos, f.tipo_habitacion_id)!.nombre,
+        canalId: f.canal_venta_id, canal: nombre(canales, f.canal_venta_id)!.nombre,
+        turnoId: f.turno_id, turno: nombre(turnos, f.turno_id)!.nombre, horas: nombre(turnos, f.turno_id)!.duracion_horas,
+        desde: tramo.desde, hasta: tramo.hasta === fin ? null : tramo.hasta, yaSinPrecio: tramo.desde === hoy,
+      }];
+    }).sort((a, b) => a.desde.localeCompare(b.desde) || a.tipo.localeCompare(b.tipo));
+    const conPrecio = (pred: (f: (typeof filas)[number]) => boolean) => filas.some((f) => pred(f) && tramosSinPrecio([comoVigencia(f)], hoy, hoy).length === 0);
+    return {
+      hoy, hasta: fin, sinPrecio,
+      tiposSinPrecio: tipos.filter((t) => !conPrecio((f) => f.tipo_habitacion_id === t.id)),
+      turnosSinPrecio: turnos.filter((t) => !conPrecio((f) => f.turno_id === t.id)),
+    };
   }
 
   private fecha(fecha?: string): string {

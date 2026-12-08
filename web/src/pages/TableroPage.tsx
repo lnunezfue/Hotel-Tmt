@@ -12,6 +12,8 @@ import { CorregirSalida } from '../features/estancias/CorregirSalida';
 import { DatosReserva } from '../features/reservas/DatosReserva';
 import { PanelTiendita } from '../features/tiendita/PanelTiendita';
 import { horaCorta } from '../features/reservas/fechas';
+import { Link } from 'react-router';
+import { totalAlertas, useAlertasTarifas } from '../features/hospedaje/alertas-tarifas';
 
 const hora = (iso: string) => new Date(iso).toLocaleString('es-PE', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
 
@@ -213,6 +215,7 @@ export function TableroPage() {
   /** Tiendita abierta; con la estadía de la habitación desde la que se abrió. */
   const [tiendita, setTiendita] = useState<null | { estanciaId?: number }>(null);
   const { data: sesion } = useSesion();
+  const alertasPrecios = useAlertasTarifas();
   const { data, isLoading, error, dataUpdatedAt } = useQuery({
     queryKey: ['tablero'],
     queryFn: () => api<Tablero>('/hospedaje/tablero'),
@@ -229,6 +232,12 @@ export function TableroPage() {
 
   return (
     <div className="flex flex-col gap-6">
+      {totalAlertas(alertasPrecios.data) > 0 && (
+        <Link to="/configuracion/hotel?pestana=tarifas" className="flex items-center justify-between gap-3 rounded-lg border border-ocupada/40 bg-ocupada/5 px-4 py-2.5 text-sm hover:bg-ocupada/10">
+          <span><b className="text-ocupada">⚠ Precios por revisar:</b> {totalAlertas(alertasPrecios.data)} {totalAlertas(alertasPrecios.data) === 1 ? 'precio falta o vence' : 'precios faltan o vencen'} en los próximos 30 días. Sin precio no se puede vender esa habitación en ese turno.</span>
+          <span className="font-semibold whitespace-nowrap text-acento">Revisar tarifas →</span>
+        </Link>
+      )}
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <div className="text-xs text-tinta-suave">Hotel / Tablero</div>

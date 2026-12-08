@@ -1,0 +1,64 @@
+# Producción en el VPS: MySQL, Redis, la API y Caddy (HTTPS automático con Let's Encrypt).
+# La levanta deploy/vps/desplegar.sh; los secretos están en deploy/vps/.env (se genera en el VPS, nunca se sube).
+name: hotel
+
+services:
+  mysql:
+    image: mysql:8.0
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD}
+      MYSQL_DATABASE: hotel
+      MYSQL_USER: hotel
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD}
+      TZ: UTC
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_unicode_ci
+      - --log-bin-trust-function-creators=1
+      - --default-time-zone=+00:00
+    volumes: [mysql:/var/lib/mysql]
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h localhost -uroot -p$$MYSQL_ROOT_PASSWORD"]
+      interval: 5s
+      retries: 30
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes: [redis:/data]
+
+  api:
+    build: { context: ../.., dockerfile: api/Dockerfile }
+    restart: unless-stopped
+    depends_on:
+      mysql: { condition: service_healthy }
+      redis: { condition: service_started }
+    environment:
+      NODE_ENV: production
+      DATABASE_URL: mysql://hotel:${MYSQL_PASSWORD}@mysql:3306/hotel
+      REDIS_URL: redis://redis:6379
+      JWT_SECRET: ${JWT_SECRET}
+      TRUST_PROXY: "1"
+      CORS_ORIGENES: ${CORS_ORIGENES}
+      SUNAT_ENTORNO: BETA
+      PSE_PROVEEDOR: simulado
+
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    depends_on: [api]
+    ports: ["80:80", "443:443"]
+    environment:
+      API_DOMINIO: ${API_DOMINIO}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+
+volumes:
+  mysql:
+  redis:
+  caddy_data:
+  caddy_config:

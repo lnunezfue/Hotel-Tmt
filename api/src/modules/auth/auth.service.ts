@@ -46,6 +46,8 @@ export class AuthService {
       const carga = await this.usuarios.cargar(tx, u.id);
       if (carga.estado !== 'OK') return carga.estado; // cambió entre la lectura y la transacción
       await tx.usuario.update({ where: { id: u.id }, data: { intentos_fallidos: 0, ultimo_acceso: new Date() } });
+      // Una sola sesión por usuario (gerencia 8/12): entrar en otro dispositivo cierra las que tuviera abiertas
+      await this.sesiones.revocarDeUsuario(tx, u.id, 'OTRO_DISPOSITIVO');
       const creada = await this.sesiones.crear(tx, carga.datos);
       await this.auditoria.registrar(tx, {
         accion: 'auth.login',
