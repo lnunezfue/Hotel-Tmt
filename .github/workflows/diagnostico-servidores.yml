@@ -39,23 +39,29 @@ jobs:
           SSHPASS: ${{ secrets.VPS_PASSWORD }}
         run: |
           sudo apt-get -qq install -y sshpass >/dev/null
-          sshpass -e ssh -o StrictHostKeyChecking=accept-new -o ConnectTimeout=20 "$VPS_USER@$VPS_HOST" bash -s <<'REMOTO'
-          echo "== sistema"; . /etc/os-release; echo "$PRETTY_NAME"; uname -r; nproc; free -h | head -2; df -h / | tail -1
-          echo "== usuario"; id; sudo -n true 2>/dev/null && echo "sudo sin clave: sí" || echo "sudo sin clave: no"
-          echo "== docker"; docker --version 2>&1 | head -1; docker compose version 2>&1 | head -1
-          docker ps --format '{{.Names}} · {{.Image}} · {{.Ports}}' 2>&1 | head -20
-          echo "== puertos en uso"; (ss -tlnH 2>/dev/null || netstat -tln 2>/dev/null) | awk '{print $4}' | sort -u | head -30
-          echo "== programas"; for p in nginx caddy apache2 node mysql mysqld redis-server git; do printf '%s: ' "$p"; command -v "$p" || echo no; done
-          echo "== firewall"; sudo -n ufw status 2>/dev/null | head -10 || echo "(sin ufw o sin sudo)"
-          echo "== carpeta"; ls -la ~ | head -20
+          { printf '%s\n' "$SSHPASS"; cat <<'REMOTO'
+          s() { printf '%s\n' "$PW" | sudo -S -p '' "$@"; }
+          s true && echo "sudo con clave: sí" || echo "sudo con clave: no"
+          echo "== nginx"; s nginx -v 2>&1; ls /etc/nginx/sites-enabled /etc/nginx/conf.d 2>&1
+          for f in /etc/nginx/sites-enabled/*; do echo "-- $f"; s grep -E "server_name|listen|proxy_pass|root|ssl_certificate " "$f"; done
+          echo "== certbot"; command -v certbot || echo no; s ls /etc/letsencrypt/live 2>&1
+          echo "== 8000"; s ss -tlnp | grep -E ":(80|443|8000) " | head
+          echo "== servicios"; systemctl list-units --type=service --state=running --no-legend | awk '{print $1}' | head -40
+          echo "== apt"; apt-cache policy docker.io 2>/dev/null | head -3
           REMOTO
+          } | sshpass -e ssh -o StrictHostKeyChecking=accept-new -o ConnectTimeout=20 deploy@169.58.231.219 'read -r PW; export PW; bash -s'
 
       - name: cPanel
         env:
           CPANEL_PASSWORD: ${{ secrets.CPANEL_PASSWORD }}
         run: |
-          api() { curl -sS --max-time 30 -u "$CPANEL_USER:$CPANEL_PASSWORD" "https://$DOMINIO:2083/execute/$1"; }
-          echo "== dominios"; api DomainInfo/list_domains | jq '{status, errors, main: .data.main_domain, sub: .data.sub_domains, addon: .data.addon_domains}'
-          echo "== carpeta principal"; api Variables/get_user_information | jq '{status, home: .data.home}'
-          echo "== zona DNS en este cPanel"; api DNS/parse_zone?zone=$DOMINIO | jq '{status, errors, registros: ([.data[]? | select(.record_type=="A" or .record_type=="CNAME") | (.dname_b64|@base64d)] | length)}'
-          echo "== FTP"; api Ftp/get_ftp_daemon_info | jq '{status, data}'
+          for host in "$DOMINIO" "gator4258.hostgator.com"; do :; done
+          echo "== UAPI con usuario y clave (código HTTP y primeros bytes)"
+          curl -sS -o r.txt -w '%{http_code} %{content_type}\n' -u "$CPANEL_USER:$CPANEL_PASSWORD" "https://$DOMINIO:2083/execute/DomainInfo/list_domains" || echo "curl falló"
+          head -c 300 r.txt | tr -d '\r'; echo
+          echo "== login por sesión"
+          curl -sS -c c.txt -o l.txt -w '%{http_code} %{redirect_url}\n' --data-urlencode "user=$CPANEL_USER" --data-urlencode "pass=$CPANEL_PASSWORD" "https://$DOMINIO:2083/login/?login_only=1" || true
+          jq -c '{status, redirect: (.redirect|tostring|sub("cpsess[0-9]+";"cpsessX"))}' l.txt 2>/dev/null || head -c 200 l.txt
+          echo "== FTP"
+          sudo apt-get -qq install -y lftp >/dev/null
+          LFTP_PASSWORD="$CPANEL_PASSWORD" lftp -e "set ftp:ssl-allow yes; set ssl:verify-certificate no; set net:max-retries 1; set net:timeout 20; ls; bye" --env-password -u "$CPANEL_USER" "$DOMINIO" 2>&1 | head -20
