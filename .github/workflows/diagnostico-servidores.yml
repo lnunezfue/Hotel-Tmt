@@ -1,0 +1,61 @@
+# Solo lectura: revisa el VPS, el DNS y el cPanel antes del primer despliegue. No cambia nada.
+# El repositorio es público: no imprime contraseñas (los secretos los oculta GitHub).
+name: Diagnóstico de servidores
+
+on:
+  push:
+    branches: [despliegue-diagnostico]
+
+env:
+  VPS_HOST: 169.58.231.219
+  VPS_USER: deploy
+  DOMINIO: transportesmoquegua.com
+  CPANEL_USER: trans552
+
+jobs:
+  diagnostico:
+    runs-on: ubuntu-latest
+    steps:
+      - name: ¿Están cargados los secretos?
+        env:
+          VPS_PASSWORD: ${{ secrets.VPS_PASSWORD }}
+          CPANEL_PASSWORD: ${{ secrets.CPANEL_PASSWORD }}
+        run: |
+          faltan=0
+          [ -n "$VPS_PASSWORD" ] && echo "VPS_PASSWORD: cargado" || { echo "::error::Falta el secreto VPS_PASSWORD"; faltan=1; }
+          [ -n "$CPANEL_PASSWORD" ] && echo "CPANEL_PASSWORD: cargado" || { echo "::error::Falta el secreto CPANEL_PASSWORD"; faltan=1; }
+          exit $faltan
+
+      - name: DNS del dominio
+        run: |
+          sudo apt-get -qq install -y dnsutils >/dev/null
+          echo "NS:"; dig +short NS "$DOMINIO"
+          echo "A $DOMINIO:"; dig +short A "$DOMINIO"
+          echo "A hotel.$DOMINIO:"; dig +short A "hotel.$DOMINIO"
+          echo "A api-hotel.$DOMINIO:"; dig +short A "api-hotel.$DOMINIO"
+
+      - name: VPS
+        env:
+          SSHPASS: ${{ secrets.VPS_PASSWORD }}
+        run: |
+          sudo apt-get -qq install -y sshpass >/dev/null
+          sshpass -e ssh -o StrictHostKeyChecking=accept-new -o ConnectTimeout=20 "$VPS_USER@$VPS_HOST" bash -s <<'REMOTO'
+          echo "== sistema"; . /etc/os-release; echo "$PRETTY_NAME"; uname -r; nproc; free -h | head -2; df -h / | tail -1
+          echo "== usuario"; id; sudo -n true 2>/dev/null && echo "sudo sin clave: sí" || echo "sudo sin clave: no"
+          echo "== docker"; docker --version 2>&1 | head -1; docker compose version 2>&1 | head -1
+          docker ps --format '{{.Names}} · {{.Image}} · {{.Ports}}' 2>&1 | head -20
+          echo "== puertos en uso"; (ss -tlnH 2>/dev/null || netstat -tln 2>/dev/null) | awk '{print $4}' | sort -u | head -30
+          echo "== programas"; for p in nginx caddy apache2 node mysql mysqld redis-server git; do printf '%s: ' "$p"; command -v "$p" || echo no; done
+          echo "== firewall"; sudo -n ufw status 2>/dev/null | head -10 || echo "(sin ufw o sin sudo)"
+          echo "== carpeta"; ls -la ~ | head -20
+          REMOTO
+
+      - name: cPanel
+        env:
+          CPANEL_PASSWORD: ${{ secrets.CPANEL_PASSWORD }}
+        run: |
+          api() { curl -sS --max-time 30 -u "$CPANEL_USER:$CPANEL_PASSWORD" "https://$DOMINIO:2083/execute/$1"; }
+          echo "== dominios"; api DomainInfo/list_domains | jq '{status, errors, main: .data.main_domain, sub: .data.sub_domains, addon: .data.addon_domains}'
+          echo "== carpeta principal"; api Variables/get_user_information | jq '{status, home: .data.home}'
+          echo "== zona DNS en este cPanel"; api DNS/parse_zone?zone=$DOMINIO | jq '{status, errors, registros: ([.data[]? | select(.record_type=="A" or .record_type=="CNAME") | (.dname_b64|@base64d)] | length)}'
+          echo "== FTP"; api Ftp/get_ftp_daemon_info | jq '{status, data}'
