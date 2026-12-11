@@ -24,7 +24,8 @@ const TRANSICIONES: Record<Estado, Estado[]> = {
 };
 
 /** Pasos del recorrido guiado; el servidor los marca cuando ocurren. */
-export type PasoRecorrido = 'caja' | 'checkin' | 'anulacion' | 'extension' | 'checkout' | 'correccion' | 'limpieza' | 'reserva' | 'cierre' | 'gerencia';
+export type PasoRecorrido = 'caja' | 'checkin' | 'anulacion' | 'extension' | 'checkout' | 'correccion' | 'limpieza' | 'reserva' | 'cierre' | 'gerencia'
+  | 'consumo' | 'reservaNueva' | 'libro';
 
 interface EstanciaDemo {
   id: number;
@@ -586,7 +587,7 @@ function crearReserva(b: Record<string, unknown>): Reserva {
   db.reservas.push(nueva);
   if (adelanto > 0) movimientoCaja('ADELANTO_RESERVA', Number(b.metodoPagoId), soles(adelanto), `Adelanto ${nueva.codigo} · ${cliente.nombre}`, nueva.codigo);
   for (const l of lineas) if (fechaDe(r.entrada) === hoyLima() && l.h.estado === 'DESOCUPADA') cambiarEstado(l.h, estado === 'CONFIRMADA' ? 'CONFIRMADA' : 'RESERVADA', `Reserva ${nueva.codigo}`);
-  marcar('reserva');
+  marcar('reservaNueva');
   return nueva;
 }
 
@@ -997,7 +998,10 @@ export async function responder<T>(rutaCompleta: string, init: RequestInit): Pro
         direccion: null, fechaNacimiento: null, sexo: null, email: null, observaciones: null, activo: true,
       });
     }
-    if (ruta === '/libro-huespedes') return salida(libroHuespedes(q));
+    if (ruta === '/libro-huespedes') {
+      marcar('libro');
+      return salida(libroHuespedes(q));
+    }
     if (ruta === '/hospedaje/tarifas/vigente') {
       const p = precio(Number(q.get('tipoId')), Number(q.get('canalId')), Number(q.get('turnoId')));
       return p ? salida({ precio: p, moneda: 'PEN', simbolo: 'S/' }) : error(404, 'No hay una tarifa vigente para esa combinación y fecha');
@@ -1128,6 +1132,7 @@ export async function responder<T>(rutaCompleta: string, init: RequestInit): Pro
     const precioU = prod ? Number(b.precio ?? prod.precio) : Number(b.precio);
     const cantidad = Number(b.cantidad);
     h.estancia!.cargos.push({ id: id(), descripcion: prod?.nombre ?? String(b.descripcion), cantidad, precio: precioU.toFixed(2), total: soles(Math.round(cantidad * precioU * 100)), fecha: new Date().toISOString() });
+    marcar('consumo');
     return salida(vistaEstancia(h));
   }
   const anular = m(/^\/estancias\/(\d+)\/cargos\/(\d+)$/);
@@ -1185,7 +1190,11 @@ export async function responder<T>(rutaCompleta: string, init: RequestInit): Pro
   const reabrir = m(/^\/estancias\/(\d+)\/reabrir$/);
   if (reabrir) return salida(reabrirSalida(Number(reabrir[1]), b));
   const consumos = m(/^\/estancias\/(\d+)\/consumos$/);
-  if (consumos) return salida(cargarConsumos(habDeEstancia(Number(consumos[1])), b));
+  if (consumos) {
+    const r = cargarConsumos(habDeEstancia(Number(consumos[1])), b);
+    marcar('consumo');
+    return salida(r);
+  }
   const editCaja = m(/^\/caja\/cajas\/(\d+)$/);
   if (editCaja && metodoHttp === 'PATCH' && b.fondoFijo !== undefined && Object.keys(b).length === 1) {
     if (!tienePermiso('config.empresa')) return error(403, 'No tienes permiso para esta acción');
