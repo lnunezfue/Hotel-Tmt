@@ -1,0 +1,31 @@
+# Corre deploy/vps/tareas/tarea.sql en la base de producción. Solo existe en la rama tarea-produccion.
+name: Tarea en producción
+on:
+  push:
+    branches: [tarea-produccion]
+jobs:
+  tarea:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Ejecutar SQL en el VPS
+        env:
+          SSHPASS: ${{ secrets.VPS_PASSWORD }}
+        run: |
+          sudo apt-get -qq install -y sshpass >/dev/null
+          { printf '%s\n' "$SSHPASS"; cat <<'REMOTO'
+          set -euo pipefail
+          cd ~/hotel-tmt/deploy/vps
+          ASK=$(mktemp); trap 'rm -f "$ASK"' EXIT
+          printf '#!/bin/sh\nprintf "%%s\\n" "$PW"\n' > "$ASK"; chmod 700 "$ASK"; export SUDO_ASKPASS="$ASK"
+          dc() { if docker info >/dev/null 2>&1; then docker compose "$@"; else sudo -A docker compose "$@"; fi; }
+          echo "__SQL__"
+          REMOTO
+          } > remoto.sh
+          # El SQL va después del script; el script lee su parte y pasa el resto a mysql
+          python3 - <<'PY'
+          s = open('remoto.sh').read().replace('echo "__SQL__"', 'dc exec -T mysql sh -c \'mysql -uhotel -p"$MYSQL_PASSWORD" --table hotel\' <<\'SQL\'\n' + open('deploy/vps/tareas/tarea.sql').read() + 'SQL\n')
+          open('remoto.sh', 'w').write(s)
+          PY
+          sshpass -e ssh -o StrictHostKeyChecking=accept-new -o ConnectTimeout=30 deploy@169.58.231.219 'read -r PW; export PW; bash -s' < remoto.sh 2>&1 | grep -v "Using a password on the command line"
+          rm -f remoto.sh
