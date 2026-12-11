@@ -205,7 +205,8 @@ export async function sembrarHistorial(prisma: Db, c: ContextoHistorial) {
         // Algunos se van antes (las parejas casi nunca agotan el turno completo)
         const checkout = salida - rnd.entre(0, horas >= 12 ? 90 : 40) * 60_000;
         if (checkout > c.hasta.getTime()) continue;
-        const candidatas = habs.filter((x) => x.sucursal_id === suc && (libre.get(x.id) ?? 0) <= checkin && checkout + 30 * 60_000 <= (c.bloqueos?.[x.id] ?? Infinity));
+        // La base compara la salida prevista con las estadías en curso: tampoco puede pasar de su ingreso
+        const candidatas = habs.filter((x) => x.sucursal_id === suc && (libre.get(x.id) ?? 0) <= checkin && Math.max(checkout + 30 * 60_000, salida) <= (c.bloqueos?.[x.id] ?? Infinity));
         if (!candidatas.length) continue;
         // La doble sale menos (es para grupos)
         const hab = rnd.peso(candidatas.map((x) => [x, x.tipo_habitacion.nombre === 'Doble' && centro ? 1 : 4] as [typeof x, number]));
