@@ -4,8 +4,27 @@ import clsx from 'clsx';
 import type { PasoRecorrido } from './servidor';
 import { puede, useSesion } from '../features/auth/sesion';
 
-/** El proceso de un día en el hotel, en el orden en que ocurre. */
-const PASOS: Array<{ id: PasoRecorrido; titulo: string; como: string; ir: string; boton: string }> = [
+type Paso = { id: PasoRecorrido; titulo: string; como: string; ir: string; boton: string };
+
+/**
+ * El turno de recepción, en el orden en que ocurre (capacitación del 11-12/12): lo que el recepcionista hace solo,
+ * sin pasos de administración ni de gerencia.
+ */
+const PASOS_RECEPCION: Paso[] = [
+  { id: 'caja', titulo: 'Abrir la caja', como: 'Al empezar el turno: menú «Caja» → «Abrir caja». Abre con el fondo fijo de S/ 100; no se escribe nada. Sin caja abierta no se puede cobrar.', ir: '/caja', boton: 'Ir a Caja' },
+  { id: 'checkin', titulo: 'Check-in de un cliente que llega', como: 'En el Tablero, toca una habitación verde (libre) → «Check-in directo». Busca al huésped por su DNI o regístralo si es nuevo, elige el turno y cobra: en efectivo el sistema calcula el vuelto. Te dice a qué hora debe salir.', ir: '/', boton: 'Ir al Tablero' },
+  { id: 'consumo', titulo: 'Cargar un consumo a la habitación', como: 'Toca la habitación que registraste → «Tiendita: bebidas, snacks y más». Elige un producto (por ejemplo una gaseosa) y cárgalo a la cuenta: se cobra a la salida.', ir: '/', boton: 'Ir al Tablero' },
+  { id: 'extension', titulo: 'El cliente se queda más tiempo', como: 'Abre la 102 → «Ver estadía» → «Extender estadía» 1 turno y luego «Cobrar» la diferencia. Si pasa la hora máxima de salida, el sistema no lo permite y te avisa.', ir: '/', boton: 'Ir al Tablero' },
+  { id: 'checkout', titulo: 'Salida del cliente (check-out)', como: 'Abre la habitación donde cargaste el consumo → «Ver estadía» → «Check-out». Cobra solo lo pendiente (el consumo): el hospedaje ya se pagó al entrar.', ir: '/', boton: 'Ir al Tablero' },
+  { id: 'limpieza', titulo: 'Limpieza y dejarla libre', como: 'La habitación queda «En limpieza» (amarilla) y el tablero cuenta los minutos. Cuando esté lista: tócala → «Marcar disponible».', ir: '/', boton: 'Ir al Tablero' },
+  { id: 'reservaNueva', titulo: 'Tomar una reserva con adelanto', como: 'Menú «Reservas» → «+ Nueva reserva». Elige fecha, habitación y cliente; en «Adelanto» pon lo que pagó (por ejemplo S/ 20) y cómo pagó. Sin adelanto también se puede.', ir: '/reservas', boton: 'Ir a Reservas' },
+  { id: 'reserva', titulo: 'Llega un cliente con reserva', como: 'En «Reservas», abre la de hoy de la 202 → «Hacer check-in y cobrar». El adelanto ya pagado se descuenta solo; cobras el saldo. Si no llega, «No se presentó» libera la habitación.', ir: '/reservas', boton: 'Ir a Reservas' },
+  { id: 'libro', titulo: 'Revisar el libro de huéspedes', como: 'Menú «Libro de huéspedes»: el registro de todas las personas alojadas (nombre, documento, procedencia, ingreso y salida). Se llena solo con cada check-in; se puede imprimir.', ir: '/libro-huespedes', boton: 'Ir al Libro' },
+  { id: 'cierre', titulo: 'Cerrar la caja (liquidación)', como: 'Al terminar el turno: «Caja» → «Cerrar caja». Cuenta los billetes y monedas: el sistema separa lo cobrado por Culqi o tarjeta y te dice si el efectivo cuadra. Imprime la liquidación.', ir: '/caja', boton: 'Ir a Caja' },
+];
+
+/** El proceso de un día en el hotel, en el orden en que ocurre (administración y gerencia). */
+const PASOS_COMPLETO: Paso[] = [
   { id: 'caja', titulo: 'Abrir la caja', como: 'Al empezar el turno: «Abrir caja». Abre con el fondo fijo de S/ 100 que define administración (Configuración → Cajas); recepción no lo escribe. Sin caja abierta no se cobra.', ir: '/caja', boton: 'Ir a Caja' },
   { id: 'checkin', titulo: 'Recibir a una pareja y cobrar', como: 'En el plano o el tablero, abre una habitación libre → «Check-in directo». Propone 4 horas y muestra a qué hora sale; cobra por adelantado en efectivo (calcula el vuelto) o con Culqi.', ir: '/plano', boton: 'Ir al Plano' },
   { id: 'anulacion', titulo: 'El huésped no se quedó', como: 'Abre la habitación que acabas de registrar → «Ver estadía» → «¿No se queda? Anular el check-in» (hasta 60 minutos y sin consumos). Recepción necesita la clave de un supervisor (admin · Hotel2026!): se devuelve el pago desde la caja y la boleta queda anulada.', ir: '/', boton: 'Ir al Tablero' },
@@ -24,6 +43,9 @@ export function AvisoDemo() {
   const [verTodos, setTodos] = useState(false);
   const [hecho, setHecho] = useState<Partial<Record<PasoRecorrido, boolean>>>({});
   const { data: sesion } = useSesion();
+  // Recepción ve su turno; administración y gerencia, el día completo del hotel
+  const recepcion = !puede(sesion, 'reporte.ver');
+  const PASOS = recepcion ? PASOS_RECEPCION : PASOS_COMPLETO;
   // Lo que eligió quien mira la demo; si no eligió, abierto solo para recepción en pantalla grande
   // (gerencia entra a su panel y el recorrido no debe taparlo)
   const [eleccion, setEleccion] = useState<boolean | null>(() => {
@@ -89,7 +111,7 @@ export function AvisoDemo() {
     <div ref={caja} className="recorrido-demo fixed right-3 bottom-3 z-30 w-[min(340px,calc(100vw-24px))] overflow-hidden rounded-xl bg-tinta text-white shadow-2xl print:hidden">
       <button onClick={alternar} className="flex w-full items-center justify-between gap-3 px-4 py-2.5 text-left" aria-expanded={expandido}>
         <span>
-          <span className="block text-sm font-semibold">Recorrido guiado · {hechos}/{PASOS.length}</span>
+          <span className="block text-sm font-semibold">{recepcion ? 'Práctica de recepción' : 'Recorrido guiado'} · {hechos}/{PASOS.length}</span>
           <span className="block text-[11px] text-white/70">{!expandido && siguiente ? `Sigue: ${siguiente.titulo}` : 'Demostración con datos de ejemplo'}</span>
         </span>
         <span className="text-white/70">{expandido ? '▾' : '▴'}</span>
@@ -117,7 +139,7 @@ export function AvisoDemo() {
               </div>
             );
           })}
-          {!siguiente && <p className="rounded-lg bg-desocupada/10 p-2 text-sm text-desocupada">¡Listo! Recorriste el día completo del hotel: de la reserva al cierre de caja.</p>}
+          {!siguiente && <p className="rounded-lg bg-desocupada/10 p-2 text-sm text-desocupada">{recepcion ? '¡Listo! Hiciste un turno completo de recepción: de abrir la caja a cerrarla. Puedes repetirlo con «Reiniciar demo».' : '¡Listo! Recorriste el día completo del hotel: de la reserva al cierre de caja.'}</p>}
           <div className="flex items-center justify-between gap-2 border-t border-borde px-2 pt-2 text-[11px] text-tinta-suave">
             <button onClick={() => setTodos(!todos)} className="font-semibold text-tinta hover:underline">{todos ? 'Ver solo el paso actual' : `Ver los ${PASOS.length} pasos`}</button>
             <span className="hidden sm:inline">Cambios solo en este navegador</span>
