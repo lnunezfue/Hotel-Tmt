@@ -58,7 +58,7 @@ de punta a punta.
 ```ts
 it('dos cobros: el hospedaje al ingresar y los consumos después, cada salida con su comprobante', async () => {
   const e = await checkin(habs[0].id, rosa.id);                       // estadía de 24 h (POST /estancias)
-  const saldo = Number((await get(`/estancias/${e}`)).body.saldo);   // hospedaje por cobrar
+  const saldo = Number((await get(`/estancias/${e}`)).body.cuenta.saldo);   // hospedaje por cobrar
   const c1 = await post(`/estancias/${e}/cobro`, { tipoComprobante: 'BOLETA', pagos: [{ metodoPagoId: metodo.EFECTIVO, monto: saldo }] });
   expect(c1.status).toBe(200);
   await post(`/estancias/${e}/consumos`, { lineas: [{ productoId: agua, cantidad: 2 }, { productoId: lavanderia, cantidad: 1 }] });
