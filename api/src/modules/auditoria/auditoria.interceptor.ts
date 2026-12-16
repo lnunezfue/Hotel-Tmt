@@ -13,12 +13,13 @@ export class AuditoriaInterceptor implements NestInterceptor {
   constructor(private readonly reflector: Reflector) {}
 
   intercept(ctx: ExecutionContext, next: CallHandler): Observable<unknown> {
-    const accion = this.reflector.getAllAndOverride<AccionAuditoria | undefined>(AUDITAR_KEY, [ctx.getHandler(), ctx.getClass()]);
-    if (!accion) return next.handle();
+    const acciones = this.reflector.getAllAndOverride<AccionAuditoria[] | undefined>(AUDITAR_KEY, [ctx.getHandler(), ctx.getClass()]);
+    if (!acciones?.length) return next.handle();
     return next.handle().pipe(
       tap(() => {
-        if (contextoActual()?.registros.includes(accion)) return;
-        const mensaje = `Falta registrar la auditoría de ${accion}`;
+        const registros = contextoActual()?.registros ?? [];
+        if (acciones.some((a) => registros.includes(a))) return;
+        const mensaje = `Falta registrar la auditoría de ${acciones.join(' o ')}`;
         if (process.env.NODE_ENV !== 'production') throw new InternalServerErrorException(mensaje);
         this.logger.error(mensaje);
       }),
