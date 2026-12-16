@@ -258,8 +258,11 @@ export class ReservasService {
           await this.caja.registrar(tx, { sesionId: sesion.id, concepto: 'ADELANTO_RESERVA', metodoPagoId: d.metodoPagoId!, monto: adelanto, usuarioId: actor.sub, reservaId: r.id, descripcion: `Adelanto ${r.codigo} · ${cliente.nombre_completo ?? cliente.razon_social}` });
         }
         // Llega hoy: las habitaciones libres pasan a RESERVADA (o CONFIRMADA) para que recepción las vea en el tablero.
+        // Una habitación ya marcada reservada sin datos queda a nombre del cliente; si la reserva nace confirmada, también.
         for (const l of lineas) {
-          if (esHoy && l.hab.estado_habitacion.codigo === 'DESOCUPADA') await this.cambiarEstadoHabitacion(tx, l.hab.id, estado === 'CONFIRMADA' ? 'CONFIRMADA' : 'RESERVADA', actor.sub, `Reserva ${r.codigo}`);
+          const actual = l.hab.estado_habitacion.codigo;
+          if (esHoy && actual === 'DESOCUPADA') await this.cambiarEstadoHabitacion(tx, l.hab.id, estado === 'CONFIRMADA' ? 'CONFIRMADA' : 'RESERVADA', actor.sub, `Reserva ${r.codigo}`);
+          else if (esHoy && actual === 'RESERVADA' && estado === 'CONFIRMADA') await this.cambiarEstadoHabitacion(tx, l.hab.id, 'CONFIRMADA', actor.sub, `Reserva ${r.codigo}`);
         }
         await this.auditoria.registrar(tx, {
           accion: 'reserva.crear',

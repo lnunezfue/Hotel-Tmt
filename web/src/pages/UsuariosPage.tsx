@@ -1,9 +1,10 @@
-import { useMemo, useState, type FormEvent } from 'react';
+import { useMemo, useState, type FormEvent, type ReactNode } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import clsx from 'clsx';
 import { api } from '../lib/api';
 import { puede, useSesion } from '../features/auth/sesion';
 import { generarClaveTemporal, problemasClave } from '../features/organizacion/clave';
+import { ClaveEntregada, EntradaClave } from '../features/organizacion/ClaveOculta';
 import { Card } from '../components/ui/Card';
 import { Button } from '../components/ui/Button';
 import { Aviso, Campo, Entrada, PanelLateral, Pestanas, Pildora, Selector } from '../components/ui/form';
@@ -25,7 +26,7 @@ const sesionesTexto = (n?: number) => (n ? ` Se cerraron ${n} ${n === 1 ? 'sesi�
 
 // ── Formulario de alta / edición ────────────────────────────────
 
-function FormularioUsuario({ usuario, roles, sucursales, onListo }: { usuario: Usuario | null; roles: Rol[]; sucursales: Sucursal[]; onListo: (msg: string) => void }) {
+function FormularioUsuario({ usuario, roles, sucursales, onListo }: { usuario: Usuario | null; roles: Rol[]; sucursales: Sucursal[]; onListo: (msg: ReactNode) => void }) {
   const qc = useQueryClient();
   const [username, setUsername] = useState(usuario?.username ?? '');
   const [nombres, setNombres] = useState(usuario?.nombres ?? '');
@@ -46,7 +47,7 @@ function FormularioUsuario({ usuario, roles, sucursales, onListo }: { usuario: U
     onSuccess: (r) => {
       qc.invalidateQueries({ queryKey: ['usuarios'] });
       qc.invalidateQueries({ queryKey: ['roles'] });
-      onListo(usuario ? `Cambios guardados para ${r.username}.${sesionesTexto((r as Resultado).sesionesCerradas)}` : `Usuario ${r.username} creado. Entrégale su contraseña temporal: ${clave}`);
+      onListo(usuario ? `Cambios guardados para ${r.username}.${sesionesTexto((r as Resultado).sesionesCerradas)}` : <>Usuario {r.username} creado. Entrégale su contraseña temporal: <ClaveEntregada clave={clave} /></>);
     },
   });
 
@@ -90,7 +91,7 @@ function FormularioUsuario({ usuario, roles, sucursales, onListo }: { usuario: U
       {!usuario && (
         <Campo etiqueta="Contraseña temporal" ayuda={faltanClave.length ? `Falta: ${faltanClave.join(', ')}` : 'Deberá cambiarla en su primer ingreso'}>
           <div className="flex gap-2">
-            <Entrada value={clave} onChange={(e) => setClave(e.target.value)} className="font-mono" />
+            <EntradaClave value={clave} onChange={(e) => setClave(e.target.value)} aria-label="Contraseña temporal" />
             <Button type="button" onClick={() => setClave(generarClaveTemporal())}>Generar</Button>
           </div>
         </Campo>
@@ -131,7 +132,7 @@ function TablaUsuarios({ gestiona, miId }: { gestiona: boolean; miId?: number })
   const [buscar, setBuscar] = useState('');
   const [filtro, setFiltro] = useState<EstadoUsuario | ''>('');
   const [editando, setEditando] = useState<Usuario | 'nuevo' | null>(null);
-  const [aviso, setAviso] = useState<string | null>(null);
+  const [aviso, setAviso] = useState<ReactNode>(null);
   const [confirmar, setConfirmar] = useState<{ usuario: Usuario; accion: 'desactivar' | 'restablecer' | 'cerrar' } | null>(null);
   const [claveNueva, setClaveNueva] = useState('');
 
@@ -139,14 +140,14 @@ function TablaUsuarios({ gestiona, miId }: { gestiona: boolean; miId?: number })
     mutationFn: ({ u, ruta, cuerpo }: { u: Usuario; ruta: string; cuerpo?: unknown }) => post<Resultado & Partial<Usuario>>(`/organizacion/usuarios/${u.id}/${ruta}`, cuerpo),
     onSuccess: (r, { u, ruta }) => {
       qc.invalidateQueries({ queryKey: ['usuarios'] });
-      const textos: Record<string, string> = {
+      const textos: Record<string, ReactNode> = {
         desactivar: `${u.username} quedó inactivo.`,
         activar: `${u.username} está activo otra vez.`,
         desbloquear: `${u.username} ya puede ingresar.`,
-        'restablecer-clave': `Contraseña temporal de ${u.username}: ${claveNueva}. Deberá cambiarla al ingresar.`,
+        'restablecer-clave': <>Contraseña temporal de {u.username}: <ClaveEntregada clave={claveNueva} />. Deberá cambiarla al ingresar.</>,
         'cerrar-sesiones': `Sesiones de ${u.username} cerradas.`,
       };
-      setAviso(textos[ruta] + sesionesTexto(r.sesionesCerradas));
+      setAviso(<>{textos[ruta]}{sesionesTexto(r.sesionesCerradas)}</>);
       setConfirmar(null);
     },
   });
@@ -243,7 +244,7 @@ function TablaUsuarios({ gestiona, miId }: { gestiona: boolean; miId?: number })
               <>
                 <h3 className="font-semibold">Restablecer la contraseña de {confirmar.usuario.nombre}</h3>
                 <Campo etiqueta="Contraseña temporal" ayuda="Entrégasela al usuario. Se cerrarán sus sesiones y, al ingresar con ella, deberá crear su propia contraseña (nadie más la verá).">
-                  <Entrada value={claveNueva} onChange={(e) => setClaveNueva(e.target.value)} className="font-mono" />
+                  <EntradaClave value={claveNueva} onChange={(e) => setClaveNueva(e.target.value)} aria-label="Contraseña temporal" />
                 </Campo>
               </>
             )}

@@ -2,17 +2,17 @@ import { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router';
 import clsx from 'clsx';
-import { api, type Cliente, type EstadoReserva, type Reserva, type Tablero } from '../lib/api';
+import { api, type EstadoReserva, type Reserva, type Tablero } from '../lib/api';
 import { puede, useSesion } from '../features/auth/sesion';
 import { soles } from '../features/hospedaje/formato';
 import { diaCorto, fechaDe, horaCorta, horaLima, hoyLima, posicionEnDias, sumarDias } from '../features/reservas/fechas';
-import { ElegirHuesped, PanelNuevaReserva, type InicialReserva } from '../features/reservas/PanelNuevaReserva';
+import { PanelNuevaReserva, type InicialReserva } from '../features/reservas/PanelNuevaReserva';
+import { CheckinReserva } from '../features/reservas/CheckinReserva';
 import { CajonEstancia } from '../features/estancias/Cajones';
 import { useOperacion } from '../features/hospedaje/operacion';
-import { esEmpresa, MOTIVOS_VIAJE } from '../features/estancias/libro';
 import { Card } from '../components/ui/Card';
 import { Button } from '../components/ui/Button';
-import { Aviso, Campo, Entrada, PanelLateral, Pildora, Selector } from '../components/ui/form';
+import { Aviso, Entrada, PanelLateral, Pildora } from '../components/ui/form';
 
 const DIAS = 14;
 const ANCHO_HAB = 112;
@@ -32,13 +32,6 @@ function DetalleReserva({ r, onListo }: { r: Reserva; onListo: (msg: string) => 
   const op = useOperacion().data;
   const [motivo, setMotivo] = useState('');
   const [baja, setBaja] = useState<'cancelar' | 'no-show' | null>(null);
-  const [procedencia, setProcedencia] = useState('');
-  const [destino, setDestino] = useState('');
-  const [motivoViaje, setMotivoViaje] = useState<string>('Turismo');
-  // Si reservó una empresa, en cada habitación se registra quién se aloja (una empresa no se aloja).
-  const [titulares, setTitulares] = useState<Record<number, Cliente>>({});
-  const [acomp, setAcomp] = useState<Record<number, Cliente[]>>({});
-  const [eligiendo, setEligiendo] = useState<number | null>(null);
   const [cajon, setCajon] = useState<{ id: number; numero: string; cobrar?: boolean } | null>(null);
   // Hotel con pago adelantado: el check-in de la reserva sigue directo al cobro de lo que falta (pendiente de gerencia 29/11)
   const cobraAlIngreso = !!op?.cobroAlIngreso && Number(r.saldo) > 0;
@@ -48,15 +41,12 @@ function DetalleReserva({ r, onListo }: { r: Reserva; onListo: (msg: string) => 
       qc.invalidateQueries({ queryKey: ['reservas'] });
       qc.invalidateQueries({ queryKey: ['tablero'] });
       qc.invalidateQueries({ queryKey: ['plano'] });
-      const textos: Record<string, string> = { confirmar: 'confirmada', cancelar: 'cancelada', 'no-show': 'marcada como no presentada', checkin: `en curso: check-in hecho en la ${x.habitaciones[0]?.numero}` };
+      const textos: Record<string, string> = { confirmar: 'confirmada', cancelar: 'cancelada', 'no-show': 'marcada como no presentada' };
       onListo(`Reserva ${x.codigo} ${textos[ruta]}.`);
-      if (ruta === 'checkin' && cobraAlIngreso && x.habitaciones[0]) setCajon({ id: x.habitaciones[0].id, numero: x.habitaciones[0].numero, cobrar: true });
     },
   });
   const abierta = r.estado === 'PENDIENTE' || r.estado === 'CONFIRMADA';
   const llegaHoyOAntes = fechaDe(r.entrada) <= hoyLima();
-  const reservoEmpresa = esEmpresa(r.cliente.documento);
-  const faltanTitulares = reservoEmpresa && r.habitaciones.some((hab) => !titulares[hab.id]);
   const h = r.habitaciones[0];
 
   return (
@@ -104,67 +94,14 @@ function DetalleReserva({ r, onListo }: { r: Reserva; onListo: (msg: string) => 
       {abierta && (
         <div className="flex flex-col gap-2 border-t border-borde pt-4">
           {llegaHoyOAntes && puede(sesion, 'estancia.checkin') && (
-            <div className="flex flex-col gap-3 rounded-lg bg-desocupada/8 p-3">
-              <span className="text-sm font-semibold">Check-in: ¿quién se queda en cada habitación?</span>
-              {r.habitaciones.map((hab) => (
-                <div key={hab.id} className="flex flex-col gap-1 rounded-md bg-white p-2 text-sm">
-                  <b>Habitación {hab.numero} · {hab.tipo}</b>
-                  {reservoEmpresa ? (
-                    titulares[hab.id] ? (
-                      <span className="flex justify-between text-xs">Titular: {titulares[hab.id].nombre}<button className="text-tinta-suave" onClick={() => { const t = { ...titulares }; delete t[hab.id]; setTitulares(t); }}>Cambiar</button></span>
-                    ) : (
-                      <div className="flex flex-col gap-1">
-                        <span className="text-xs text-ocupada">Reservó {r.cliente.nombre}: indica quién se aloja</span>
-                        <ElegirHuesped valor={null} onCambio={(c) => { if (c) setTitulares({ ...titulares, [hab.id]: c }); }} />
-                      </div>
-                    )
-                  ) : (
-                    <span className="text-xs text-tinta-suave">Titular: {r.cliente.nombre}</span>
-                  )}
-                  {(acomp[hab.id] ?? []).map((a) => (
-                    <span key={a.id} className="flex justify-between text-xs">+ {a.nombre}<button className="text-tinta-suave" onClick={() => setAcomp({ ...acomp, [hab.id]: acomp[hab.id].filter((x) => x.id !== a.id) })}>Quitar</button></span>
-                  ))}
-                  {eligiendo === hab.id ? (
-                    <ElegirHuesped valor={null} onCambio={(c) => { if (c) setAcomp({ ...acomp, [hab.id]: [...(acomp[hab.id] ?? []), c] }); setEligiendo(null); }} />
-                  ) : (
-                    <button className="self-start text-xs font-medium text-acento hover:underline" onClick={() => setEligiendo(hab.id)}>+ Acompañante</button>
-                  )}
-                </div>
-              ))}
-              <div className="grid grid-cols-2 gap-2">
-                <Campo etiqueta="Procedencia"><Entrada value={procedencia} onChange={(e) => setProcedencia(e.target.value)} placeholder="Ciudad o país" /></Campo>
-                <Campo etiqueta="Destino (opcional)"><Entrada value={destino} onChange={(e) => setDestino(e.target.value)} placeholder="A dónde sigue" /></Campo>
-                <Campo etiqueta="Motivo del viaje" className="col-span-2">
-                  <Selector value={motivoViaje} onChange={(e) => setMotivoViaje(e.target.value)}>
-                    {MOTIVOS_VIAJE.map((m) => <option key={m}>{m}</option>)}
-                  </Selector>
-                </Campo>
-              </div>
-              <span className="text-xs text-tinta-suave">Procedencia, destino y motivo van al libro de registro de huéspedes.</span>
-              {cobraAlIngreso && (
-                <div className="flex items-center justify-between rounded-md bg-white p-2 text-xs">
-                  <span className="text-tinta-suave">Pago adelantado al ingresar{Number(r.adelanto) > 0 ? ` (ya dejó ${soles(r.adelanto)})` : ''}</span>
-                  <b className="text-sm tabular-nums text-acento">{soles(r.saldo)}</b>
-                </div>
-              )}
-              <Button
-                variante="primario"
-                disabled={accion.isPending || procedencia.trim().length < 2 || faltanTitulares}
-                onClick={() =>
-                  accion.mutate({
-                    ruta: 'checkin',
-                    cuerpo: {
-                      procedencia,
-                      destino: destino || null,
-                      motivoViaje,
-                      huespedes: r.habitaciones.map((hab) => ({ habitacionId: hab.id, titularId: titulares[hab.id]?.id, acompanantes: (acomp[hab.id] ?? []).map((a) => a.id) })),
-                    },
-                  })
-                }
-              >
-                Hacer check-in{r.habitaciones.length > 1 ? ` de ${r.habitaciones.length} habitaciones` : ''}{cobraAlIngreso ? ' y cobrar' : ''}
-              </Button>
-            </div>
+            <CheckinReserva
+              r={r}
+              cobraAlIngreso={cobraAlIngreso}
+              onHecho={(x) => {
+                onListo(`Reserva ${x.codigo} en curso: check-in hecho en la ${x.habitaciones[0]?.numero}.`);
+                if (cobraAlIngreso && x.habitaciones[0]) setCajon({ id: x.habitaciones[0].id, numero: x.habitaciones[0].numero, cobrar: true });
+              }}
+            />
           )}
           {r.estado === 'PENDIENTE' && puede(sesion, 'reserva.crear') && <Button disabled={accion.isPending} onClick={() => accion.mutate({ ruta: 'confirmar' })}>Confirmar reserva</Button>}
           {puede(sesion, 'reserva.cancelar') && (

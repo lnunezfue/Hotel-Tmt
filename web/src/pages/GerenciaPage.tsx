@@ -7,6 +7,7 @@ import { Card } from '../components/ui/Card';
 import { Aviso } from '../components/ui/form';
 import { soles } from '../features/hospedaje/formato';
 import { diaCorto, hoyLima, sumarDias } from '../features/reservas/fechas';
+import { DesalojoLimpieza, type TiemposDesalojo } from '../features/gerencia/DesalojoLimpieza';
 
 /** Respuesta de GET /gerencia/resumen (spec 2026-11-30 · panel gerencial). */
 interface Fila { nombre: string; total: string; cantidad: number }
@@ -30,6 +31,8 @@ interface Resumen {
   sunat: Array<{ estado: string; nombre: string; total: string; cantidad: number }>;
   porSucursal: Array<{ id: number; nombre: string; habitaciones: number; ventas: string; estadias: number; ocupacion: number; tarifaMedia: string; revpar: string }>;
   cajas: { cerradas: number; cuadradas: number; diferencia: string };
+  /** Desalojo y limpieza (observaciones 09/12). */
+  tiempos: TiemposDesalojo;
 }
 
 type Periodo = 'hoy' | '7' | '30' | 'mes' | 'mesAnterior';
@@ -143,6 +146,9 @@ const ESTADO_SUNAT: Record<string, string> = {
   ACEPTADO: 'bg-desocupada', OBSERVADO: 'bg-limpieza', RECHAZADO: 'bg-ocupada', PENDIENTE: 'bg-reservada', ENVIADO: 'bg-confirmada', ANULADO: 'bg-mantenimiento', POR_ANULAR: 'bg-mantenimiento', NO_APLICA: 'bg-tinta-suave',
 };
 
+/** «2026-12-08 12:40» en hora de Lima (UTC−5 todo el año). */
+const horaLimaCsv = (iso: string) => new Date(Date.parse(iso) - 5 * 3_600_000).toISOString().slice(0, 16).replace('T', ' ');
+
 function exportarCsv(r: Resumen, sucursal: string) {
   const filas = [
     ['Panel gerencial', sucursal, `${r.periodo.desde} a ${r.periodo.hasta}`],
@@ -162,6 +168,18 @@ function exportarCsv(r: Resumen, sucursal: string) {
     ['Tipo de habitación', 'Hospedaje (S/)', 'Estadías'], ...r.porTipoHabitacion.map((f) => [f.nombre, f.total, f.cantidad]),
     [],
     ['Estado ante SUNAT', 'Comprobantes', 'Total (S/)'], ...r.sunat.map((f) => [f.nombre, f.cantidad, f.total]),
+    [],
+    ['Desalojo y limpieza', 'Valor'],
+    ['Salidas', r.tiempos.salidas.total], [`Salidas tarde (más de ${r.tiempos.toleranciaMin} min)`, r.tiempos.salidas.tarde],
+    ['Retraso promedio de las salidas tarde (min)', r.tiempos.salidas.retrasoPromedioMin ?? ''], ['Limpiezas', r.tiempos.limpiezas.total],
+    ['Limpieza promedio (min)', r.tiempos.limpiezas.promedioMin ?? ''], ['Limpiezas demoradas', r.tiempos.limpiezas.demoradas],
+    ['Fuera de venta tras el desalojo, promedio (min)', r.tiempos.fueraDeVentaPromedioMin ?? ''],
+    [],
+    ['Habitación', 'Huésped', 'Salida prevista', 'Desalojo', 'Retraso (min)', 'Desalojado por', 'Limpieza (min)', 'Esperado (min)', 'Limpieza terminada por', 'Disponible', 'Fuera de venta (min)'],
+    ...r.tiempos.detalle.map((d) => [
+      d.habitacion, d.huesped ?? '', horaLimaCsv(d.salidaPrevista), horaLimaCsv(d.desalojo), d.retrasoMin, d.desalojadoPor ?? '',
+      d.limpieza?.minutos ?? '', d.limpieza?.esperados ?? '', d.limpieza?.terminadaPor ?? '', d.disponible ? horaLimaCsv(d.disponible) : '', d.fueraDeVentaMin ?? '',
+    ]),
   ];
   const csv = '﻿' + filas.map((f) => f.map((c) => `"${String(c ?? '').replace(/"/g, '""')}"`).join(';')).join('\r\n');
   const a = document.createElement('a');
@@ -298,6 +316,8 @@ export function GerenciaPage() {
             <Ranking titulo="Hospedaje por canal de venta" filas={r.porCanal} vacio="Sin estadías en el periodo" />
             <Ranking titulo="Hospedaje por tipo de habitación" filas={r.porTipoHabitacion} vacio="Sin estadías en el periodo" />
           </div>
+
+          <DesalojoLimpieza t={r.tiempos} sucursales={r.sucursales} unDia={r.periodo.dias === 1} />
 
           <div className="grid gap-4 lg:grid-cols-2 [&>*]:min-w-0">
             <Card className="flex flex-col gap-3 p-5">
