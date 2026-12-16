@@ -23,7 +23,7 @@ describe('Reservas (e2e)', () => {
 
   beforeAll(async () => {
     ({ app, prisma } = await crearApp());
-    const u = await crearUsuarioPrueba(prisma, { permisos: ['reserva.ver', 'reserva.crear', 'reserva.cancelar', 'estancia.checkin', 'habitacion.gestionar'] });
+    const u = await crearUsuarioPrueba(prisma, { permisos: ['reserva.ver', 'reserva.crear', 'reserva.cancelar', 'estancia.checkin', 'habitacion.gestionar', 'habitacion.cambiar_estado'] });
     const res = await http().post('/api/auth/login').send({ username: u.username, password: u.password });
     cookie = encabezadoCookies(cookiesDe(res));
     sucursalId = res.body.sucursalId as number;
@@ -33,7 +33,7 @@ describe('Reservas (e2e)', () => {
     let numero = 40;
     while (usados.has(numero)) numero++;
     const doble = await prisma.tipo_habitacion.findFirstOrThrow({ where: { nombre: 'Doble' } });
-    const piso = await http().post('/api/hospedaje/plano/pisos').set('Cookie', cookie).send({ numero, nombre: `Piso ${numero}`, habitaciones: 3, tipoHabitacionId: doble.id });
+    const piso = await http().post('/api/hospedaje/plano/pisos').set('Cookie', cookie).send({ numero, nombre: `Piso ${numero}`, habitaciones: 4, tipoHabitacionId: doble.id });
     expect(piso.status).toBe(201);
     habs = await prisma.habitacion.findMany({ where: { piso_id: piso.body.id as number }, orderBy: { numero: 'asc' }, select: { id: true, numero: true } });
 
@@ -109,6 +109,37 @@ describe('Reservas (e2e)', () => {
     expect(est.precio_unitario.toFixed(2)).toBe('110.00');
     expect(est.estancia_huesped[0]).toMatchObject({ cliente_id: BigInt(clienteId), es_titular: true });
     expect((await http().post(`/api/reservas/${r.body.id}/cancelar`).set('Cookie', cookie).send({ motivo: 'tarde' })).status).toBe(400);
+  });
+
+  it('una habitación marcada reservada sin datos queda a nombre del cliente; al check-in se usa a quien reservó u otro', async () => {
+    const h = habs[3];
+    const estado = async () => (await prisma.habitacion.findUniqueOrThrow({ where: { id: h.id }, include: { estado_habitacion: true } })).estado_habitacion.codigo;
+    // Como siempre: solo el cambio de estado, sin cliente
+    expect((await http().patch(`/api/hospedaje/habitaciones/${h.id}/estado`).set('Cookie', cookie).send({ estado: 'RESERVADA' })).status).toBe(200);
+    const sinDatos = await http().get('/api/hospedaje/tablero').set('Cookie', cookie);
+    const antes = sinDatos.body.pisos.flatMap((p: { habitaciones: unknown[] }) => p.habitaciones).find((x: { id: number }) => x.id === h.id);
+    expect(antes).toMatchObject({ estado: 'RESERVADA', reserva: null });
+
+    // Se pone a nombre del cliente (confirmada): la habitación la acompaña y el tablero muestra al dueño
+    const r = await reservar({ habitacionId: h.id, llegada: hoy, cantidad: 1, adultos: 1, confirmar: true });
+    expect(r.status).toBe(201);
+    expect(r.body.estado).toBe('CONFIRMADA');
+    expect(await estado()).toBe('CONFIRMADA');
+    const tab = await http().get('/api/hospedaje/tablero').set('Cookie', cookie);
+    const fila = tab.body.pisos.flatMap((p: { habitaciones: unknown[] }) => p.habitaciones).find((x: { id: number }) => x.id === h.id);
+    expect(fila.reserva).toMatchObject({ id: r.body.id, clienteId });
+
+    // Se aloja otra persona (otro DNI): la reserva sigue a nombre de quien reservó
+    const tipos = await http().get('/api/clientes/tipos-documento').set('Cookie', cookie);
+    const dni = tipos.body.find((t: { abreviatura: string }) => t.abreviatura === 'DNI');
+    const doc = String(10_000_000 + Math.floor(Math.random() * 89_999_999)).slice(0, 8);
+    const otro = await http().post('/api/clientes').set('Cookie', cookie).send({ tipoDocumentoId: dni.id, numeroDocumento: doc, nombres: 'Mario', apellidos: 'Huésped Distinto' });
+    expect(otro.status).toBe(201);
+    const ci = await http().post(`/api/reservas/${r.body.id}/checkin`).set('Cookie', cookie).send({ procedencia: 'Tacna', huespedes: [{ habitacionId: h.id, titularId: otro.body.id }] });
+    expect(ci.status).toBe(200);
+    expect(ci.body.cliente.id).toBe(clienteId);
+    const est = await prisma.estancia.findFirstOrThrow({ where: { habitacion_id: h.id, estado: 'ACTIVA' }, include: { estancia_huesped: true } });
+    expect(est.estancia_huesped).toEqual([expect.objectContaining({ cliente_id: BigInt(otro.body.id as number), es_titular: true })]);
   });
 
   it('no permite el check-in antes del día de llegada', async () => {

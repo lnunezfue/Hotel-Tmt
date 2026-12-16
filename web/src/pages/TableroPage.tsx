@@ -121,9 +121,10 @@ function PanelHabitacion({ h, onCerrar, onTiendita }: { h: HabitacionTablero; on
     queryFn: () => api<Array<{ id: number; fecha: string; motivo: string | null; usuario: string | null; desde: Estado | null; hacia: Estado }>>(`/hospedaje/habitaciones/${h.id}/historial`),
   });
   const cambiar = useMutation({
-    // Con una reserva a nombre de alguien, «Confirmar reserva» confirma esa reserva (y la habitación la acompaña)
+    // Con una reserva a nombre de alguien, «Confirmar reserva» confirma esa reserva (y la habitación la acompaña).
+    // Quien no gestiona reservas (limpieza) solo cambia el estado de la habitación, como antes.
     mutationFn: (estado: Estado) =>
-      estado === 'CONFIRMADA' && h.reserva?.estado === 'PENDIENTE'
+      estado === 'CONFIRMADA' && h.reserva?.estado === 'PENDIENTE' && puede(sesion, 'reserva.crear')
         ? api(`/reservas/${h.reserva.id}/confirmar`, { method: 'POST' })
         : api(`/hospedaje/habitaciones/${h.id}/estado`, { method: 'PATCH', body: JSON.stringify({ estado, motivo: motivo || undefined }) }),
     onSuccess: () => {
