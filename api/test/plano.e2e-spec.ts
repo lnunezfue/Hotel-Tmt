@@ -88,6 +88,32 @@ describe('Plano del hotel y comodidades (e2e)', () => {
     expect(res.body.message).toMatch(/se superpone/);
   });
 
+  it('volver a agregar el número de una habitación quitada la reactiva en su nuevo lugar', async () => {
+    const numero = await pisoLibre();
+    const creado = await http().post('/api/hospedaje/plano/pisos').set('Cookie', cookie).send({ numero, nombre: `Piso ${numero}`, habitaciones: 2, tipoHabitacionId: tipoId });
+    const [quitada, otra] = await prisma.habitacion.findMany({ where: { piso_id: creado.body.id as number }, orderBy: { numero: 'asc' } });
+    expect((await http().patch(`/api/hospedaje/habitaciones/${quitada.id}`).set('Cookie', cookie).send({ activo: false })).status).toBe(200);
+
+    const res = await http()
+      .post('/api/hospedaje/habitaciones')
+      .set('Cookie', cookie)
+      .send({ numero: quitada.numero, pisoId: creado.body.id, tipoHabitacionId: tipoId, plano: { x: 4, y: 0, ancho: 3, alto: 2 }, amenidades: ['WIFI'] });
+    expect(res.status).toBe(201);
+    expect(res.body).toMatchObject({ id: quitada.id, numero: quitada.numero, activo: true, reactivada: true, plano_x: 4, plano_y: 0 });
+
+    const plano = (await http().get('/api/hospedaje/plano').set('Cookie', cookie)).body.find((p: { id: number }) => p.id === creado.body.id);
+    expect(plano.habitaciones.find((h: { id: number }) => h.id === quitada.id)).toMatchObject({ x: 4, y: 0, amenidades: ['WIFI'] });
+    expect(await prisma.auditoria.count({ where: { accion: 'habitacion.reactivar', registro_id: BigInt(quitada.id) } })).toBe(1);
+
+    // Una habitación activa con ese número sigue sin poder repetirse
+    const repetida = await http()
+      .post('/api/hospedaje/habitaciones')
+      .set('Cookie', cookie)
+      .send({ numero: otra.numero, pisoId: creado.body.id, tipoHabitacionId: tipoId, plano: { x: 7, y: 0, ancho: 3, alto: 2 } });
+    expect(repetida.status).toBe(409);
+    expect(repetida.body.message).toBe(`Ya existe la habitación ${otra.numero} en esta sucursal`);
+  });
+
   it('asigna comodidades a una habitación y a todas las de su tipo', async () => {
     const numero = await pisoLibre();
     const creado = await http().post('/api/hospedaje/plano/pisos').set('Cookie', cookie).send({ numero, nombre: `Piso ${numero}`, habitaciones: 2, tipoHabitacionId: tipoId });

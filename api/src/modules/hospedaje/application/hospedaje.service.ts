@@ -162,13 +162,34 @@ export class HospedajeService {
     if (!piso) throw new BadRequestException('El piso no pertenece a tu sucursal o está inactivo');
     const tipo = await this.prisma.tipo_habitacion.findFirst({ where: { id: d.tipoHabitacionId, empresa_id: empresaId, activo: true } });
     if (!tipo) throw new BadRequestException('El tipo de habitación no existe o está inactivo');
+    // Quitar una habitación del plano la desactiva y el número sigue tomado: pedirlo de nuevo la reactiva con su historial
     const existe = await this.prisma.habitacion.findFirst({ where: { sucursal_id: sucursalId, numero: d.numero } });
-    if (existe) throw new ConflictException(`Ya existe la habitación ${d.numero} en esta sucursal`);
+    if (existe?.activo) throw new ConflictException(`Ya existe la habitación ${d.numero} en esta sucursal`);
     if (d.plano) await this.validarHueco(piso.id, piso.plano_columnas, piso.plano_filas, d.numero, d.plano);
     const amenidades = d.amenidades?.length
       ? await this.prisma.amenidad.findMany({ where: { empresa_id: empresaId, codigo: { in: [...new Set(d.amenidades)] }, activo: true } })
       : [];
     if (d.amenidades && amenidades.length !== new Set(d.amenidades).size) throw new BadRequestException('Hay comodidades desconocidas o inactivas');
+    if (existe) {
+      const reactivada = await this.prisma.$transaction(async (tx) => {
+        if (d.amenidades) await tx.habitacion_amenidad.deleteMany({ where: { habitacion_id: existe.id } });
+        const hab = await tx.habitacion.update({
+          where: { id: existe.id },
+          data: {
+            activo: true, piso_id: d.pisoId, tipo_habitacion_id: d.tipoHabitacionId,
+            ...(d.descripcion !== undefined && { descripcion: d.descripcion }),
+            // Sin posición, el plano le propone un hueco libre (la de antes pudo quedar ocupada)
+            plano_x: d.plano?.x ?? null, plano_y: d.plano?.y ?? null,
+            ...(d.plano && { plano_ancho: d.plano.ancho, plano_alto: d.plano.alto }),
+            ...(d.amenidades && { habitacion_amenidad: { create: amenidades.map((a) => ({ amenidad_id: a.id })) } }),
+          },
+        });
+        await this.auditoria.registrar(tx, { accion: 'habitacion.reactivar', tabla: 'habitacion', registroId: hab.id, antes: existe, despues: hab });
+        return hab;
+      });
+      await this.avisos.avisar(sucursalId, 'habitacion');
+      return { ...reactivada, reactivada: true };
+    }
     const desocupada = await this.prisma.estado_habitacion.findUniqueOrThrow({ where: { codigo: 'DESOCUPADA' } });
     const creada = await this.prisma.$transaction(async (tx) => {
       const hab = await tx.habitacion.create({
@@ -183,7 +204,7 @@ export class HospedajeService {
       return hab;
     });
     await this.avisos.avisar(sucursalId, 'habitacion');
-    return creada;
+    return { ...creada, reactivada: false };
   }
 
   /** La habitación nueva debe caber en el plano sin pisar otra habitación ni un elemento (S-06 §4). */
