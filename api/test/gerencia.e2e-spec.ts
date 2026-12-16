@@ -54,6 +54,25 @@ describe('Gerencia · panel gerencial (e2e)', () => {
     expect(b.porSucursal.map((s: { id: number }) => s.id).sort()).toEqual(b.sucursales.map((s: { id: number }) => s.id).sort());
   });
 
+  it('mide las limpiezas del periodo con su tiempo esperado (desalojo y limpieza)', async () => {
+    const c = await login(['reporte.ver', 'habitacion.cambiar_estado']);
+    const principal = (await http().get('/api/auth/me').set('Cookie', c)).body.sucursalId as number;
+    const tiempos = async () => (await http().get(`/api/gerencia/resumen?desde=${hoy}&hasta=${hoy}&sucursal=${principal}`).set('Cookie', c)).body.tiempos;
+    const antes = await tiempos();
+    expect(antes).toEqual(expect.objectContaining({ toleranciaMin: 5, salidas: expect.any(Object), limpiezas: expect.any(Object), detalle: expect.any(Array), porHabitacion: expect.any(Array) }));
+
+    const libre = await prisma.habitacion.findFirstOrThrow({ where: { sucursal_id: principal, activo: true, estado_habitacion: { codigo: 'DESOCUPADA' } } });
+    const cambiar = (estado: string) => http().patch(`/api/hospedaje/habitaciones/${libre.id}/estado`).set('Cookie', c).send({ estado });
+    expect((await cambiar('LIMPIEZA')).status).toBe(200);
+    const enCurso = await tiempos();
+    expect(enCurso.limpiezas.total).toBe(antes.limpiezas.total + 1);
+    expect(enCurso.limpiezas.enCurso).toBe(antes.limpiezas.enCurso + 1);
+    expect((await cambiar('DESOCUPADA')).status).toBe(200);
+    const despues = await tiempos();
+    expect(despues.limpiezas.enCurso).toBe(antes.limpiezas.enCurso);
+    expect(despues.limpiezas.promedioMin).toEqual(expect.any(Number));
+  });
+
   it('una sucursal no asignada se rechaza', async () => {
     const c = await login(['reporte.ver']);
     const propias = (await http().get(`/api/gerencia/resumen?desde=${hoy}&hasta=${hoy}`).set('Cookie', c)).body.sucursales as Array<{ id: number }>;

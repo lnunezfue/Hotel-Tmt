@@ -1,6 +1,8 @@
 import { BadRequestException, ForbiddenException, Injectable } from '@nestjs/common';
 import { PrismaService } from '../../../prisma/prisma.service';
 import type { UsuarioSesion } from '../../../common/usuario-actual.decorator';
+import { OPERACION_POR_DEFECTO } from '../../hospedaje/domain/operacion';
+import { desalojoYLimpieza } from '../domain/desalojo-limpieza';
 import { agrupar, diasDe, fechaLima, horaLima, horasDentro, indicadores, Medida, periodoAnterior, rangoLima, ReglaReporteError, variacion } from '../domain/panel';
 
 type Rango = { inicio: Date; fin: Date; dias: number };
@@ -78,6 +80,46 @@ export class PanelGerencialService {
     };
   }
 
+  /**
+   * Tiempos de desalojo y limpieza del periodo (observaciones 09/12). Los cambios de estado se leen desde poco
+   * antes del periodo hasta dos días después: una limpieza que empieza al final del periodo termina fuera de él.
+   */
+  private async desalojoYLimpieza(ids: number[], r: Rango, ahora: Date) {
+    const H = 3_600_000;
+    const [estancias, cambios, habitaciones, operaciones] = await Promise.all([
+      this.prisma.estancia.findMany({
+        where: { sucursal_id: { in: ids }, estado: { not: 'ANULADA' }, checkout_at: { gte: r.inicio, lt: r.fin } },
+        select: {
+          sucursal_id: true, habitacion_id: true, checkout_previsto: true, checkout_at: true,
+          habitacion: { select: { numero: true } },
+          usuario_checkout: { select: { username: true } },
+          estancia_huesped: { where: { es_titular: true }, select: { cliente: { select: { nombre_completo: true } } } },
+        },
+      }),
+      this.prisma.habitacion_estado_historial.findMany({
+        where: { habitacion: { sucursal_id: { in: ids } }, fecha_hora: { gte: new Date(r.inicio.getTime() - H), lt: new Date(r.fin.getTime() + 48 * H) } },
+        // En orden de registro: varios cambios pueden caer en el mismo segundo
+        orderBy: { id: 'asc' },
+        select: { habitacion_id: true, fecha_hora: true, estado_nuevo: { select: { codigo: true } }, usuario: { select: { username: true } } },
+      }),
+      this.prisma.habitacion.findMany({ where: { sucursal_id: { in: ids } }, select: { id: true, numero: true, sucursal_id: true } }),
+      this.prisma.sucursal_operacion.findMany({ where: { sucursal_id: { in: ids } }, select: { sucursal_id: true, minutos_limpieza: true } }),
+    ]);
+    const esperados = new Map(operaciones.map((o) => [o.sucursal_id, o.minutos_limpieza]));
+    return desalojoYLimpieza(
+      estancias.map((e) => ({
+        sucursalId: e.sucursal_id, habitacionId: e.habitacion_id, numero: e.habitacion.numero,
+        huesped: e.estancia_huesped[0]?.cliente.nombre_completo ?? null,
+        previsto: e.checkout_previsto, real: e.checkout_at!, usuario: e.usuario_checkout?.username ?? null,
+      })),
+      cambios.map((c) => ({ habitacionId: c.habitacion_id, hacia: c.estado_nuevo.codigo, fecha: c.fecha_hora, usuario: c.usuario?.username ?? null })),
+      new Map(habitaciones.map((h) => [h.id, { numero: h.numero, sucursalId: h.sucursal_id }])),
+      (sucursalId) => esperados.get(sucursalId) ?? OPERACION_POR_DEFECTO.minutosLimpieza,
+      r,
+      ahora,
+    );
+  }
+
   async resumen(actor: UsuarioSesion, q: { desde: string; hasta: string; sucursal: 'todas' | number }) {
     let r: Rango;
     try {
@@ -128,6 +170,7 @@ export class PanelGerencialService {
         return { id: s.id, nombre: s.nombre, habitaciones: habsDe([s.id]), ventas: soles(i.ventas), estadias: i.estadias, ocupacion: i.ocupacion, tarifaMedia: soles(i.tarifaMedia), revpar: soles(i.revpar) };
       }),
     );
+    const tiempos = await this.desalojoYLimpieza(ids, medido, ahora);
     const cajas = await this.prisma.caja_sesion.findMany({
       where: { caja: { sucursal_id: { in: ids } }, estado: 'CERRADA', fecha_cierre: { gte: r.inicio, lt: r.fin } },
       select: { diferencia: true },
@@ -159,6 +202,7 @@ export class PanelGerencialService {
       porComprobante: agrupar(actual.validos, (c) => c.tipo_comprobante.descripcion, (c) => cent(c.total)).map(aSoles),
       sunat: agrupar(actual.comprobantes, (c) => c.estado_sunat, (c) => cent(c.total)).map((x) => ({ estado: x.clave, nombre: ETIQUETA_SUNAT[x.clave] ?? x.clave, total: soles(x.total), cantidad: x.cantidad })),
       porSucursal,
+      tiempos,
       cajas: { cerradas: cajas.length, cuadradas: cajas.filter((c) => Number(c.diferencia ?? 0) === 0).length, diferencia: cajas.reduce((s, c) => s + Number(c.diferencia ?? 0), 0).toFixed(2) },
     };
   }

@@ -865,6 +865,18 @@ function correrFechas<T>(v: T, dias: number): T {
  * (o sin correr, para meses cerrados). Así, capturado el 30 de noviembre y visto el 1 de diciembre, «Mes anterior»
  * es noviembre completo y «Este mes» es el día de hoy.
  */
+/** Las capturas del panel son anteriores a desalojo y limpieza: sin datos, la sección sale vacía en lugar de romper la página. */
+const TIEMPOS_VACIOS = {
+  toleranciaMin: 5,
+  salidas: { total: 0, tarde: 0, retrasoPromedioMin: null, retrasoMaxMin: null },
+  limpiezas: { total: 0, enCurso: 0, promedioMin: null, maxMin: null, demoradas: 0 },
+  fueraDeVentaPromedioMin: null,
+  porHabitacion: [],
+  detalle: [],
+  detalleTotal: 0,
+};
+const conTiempos = <T extends object>(r: T) => ({ tiempos: TIEMPOS_VACIOS, ...r });
+
 function resumenGerencial(q: URLSearchParams) {
   const desde = q.get('desde') ?? hoyLima();
   const hasta = q.get('hasta') ?? hoyLima();
@@ -875,13 +887,13 @@ function resumenGerencial(q: URLSearchParams) {
   for (const dias of [corrimiento, 0]) {
     const r = capturados.find((c) => sumarDias(c.periodo.desde, dias) === desde && sumarDias(c.periodo.hasta, dias) === hasta);
     // Corrida a otro día, la hora de corte de la captura ya no aplica
-    if (r) { const c = correrFechas(r, dias); return { ...c, periodo: { ...c.periodo, corte: dias ? null : c.periodo.corte }, generado: new Date().toISOString() }; }
+    if (r) { const c = correrFechas(r, dias); return conTiempos({ ...c, periodo: { ...c.periodo, corte: dias ? null : c.periodo.corte }, generado: new Date().toISOString() }); }
   }
   // Otro rango: el de 30 días más cercano, corrido a hoy
   const r = (F.reportes[`30|${suc}`] ?? F.reportes['30|todas']) as Periodo | undefined;
   if (!r) return error(404, 'Periodo no disponible en la demostración');
   const c = correrFechas(r, corrimiento);
-  return { ...c, periodo: { ...c.periodo, corte: corrimiento ? null : c.periodo.corte }, generado: new Date().toISOString() };
+  return conTiempos({ ...c, periodo: { ...c.periodo, corte: corrimiento ? null : c.periodo.corte }, generado: new Date().toISOString() });
 }
 
 /** Comprobante emitido en la demo, como fila del listado de ventas. */

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import clsx from 'clsx';
-import { api, type Estado, type HabitacionTablero, type Tablero } from '../lib/api';
+import { api, type Estado, type HabitacionTablero, type Reserva, type Tablero } from '../lib/api';
 import { accionHacia, ESTADOS, ESTILO_ESTADO, resumenPiso, tiempoRestante } from '../features/hospedaje/estados';
 import { useTableroEnVivo } from '../features/hospedaje/useTableroEnVivo';
 import { puede, useSesion } from '../features/auth/sesion';
@@ -11,9 +11,13 @@ import { CajonCheckinDirecto, CajonEstancia } from '../features/estancias/Cajone
 import { CorregirSalida } from '../features/estancias/CorregirSalida';
 import { DatosReserva } from '../features/reservas/DatosReserva';
 import { PanelTiendita } from '../features/tiendita/PanelTiendita';
-import { horaCorta } from '../features/reservas/fechas';
+import { fechaDe, horaCorta, hoyLima } from '../features/reservas/fechas';
 import { Link } from 'react-router';
 import { totalAlertas, useAlertasTarifas } from '../features/hospedaje/alertas-tarifas';
+import { PanelNuevaReserva } from '../features/reservas/PanelNuevaReserva';
+import { CheckinReserva } from '../features/reservas/CheckinReserva';
+import { useOperacion } from '../features/hospedaje/operacion';
+import { Aviso, PanelLateral } from '../components/ui/form';
 
 const hora = (iso: string) => new Date(iso).toLocaleString('es-PE', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
 
@@ -117,16 +121,26 @@ function PanelHabitacion({ h, onCerrar, onTiendita }: { h: HabitacionTablero; on
     queryFn: () => api<Array<{ id: number; fecha: string; motivo: string | null; usuario: string | null; desde: Estado | null; hacia: Estado }>>(`/hospedaje/habitaciones/${h.id}/historial`),
   });
   const cambiar = useMutation({
-    mutationFn: (estado: Estado) => api(`/hospedaje/habitaciones/${h.id}/estado`, { method: 'PATCH', body: JSON.stringify({ estado, motivo: motivo || undefined }) }),
+    // Con una reserva a nombre de alguien, «Confirmar reserva» confirma esa reserva (y la habitación la acompaña)
+    mutationFn: (estado: Estado) =>
+      estado === 'CONFIRMADA' && h.reserva?.estado === 'PENDIENTE'
+        ? api(`/reservas/${h.reserva.id}/confirmar`, { method: 'POST' })
+        : api(`/hospedaje/habitaciones/${h.id}/estado`, { method: 'PATCH', body: JSON.stringify({ estado, motivo: motivo || undefined }) }),
     onSuccess: () => {
       setMotivo('');
       qc.invalidateQueries({ queryKey: ['tablero'] });
+      qc.invalidateQueries({ queryKey: ['reservas'] });
       qc.invalidateQueries({ queryKey: ['historial', h.id] });
     },
   });
   const e = ESTILO_ESTADO[h.estado];
   const puedeCambiar = puede(sesion, 'habitacion.cambiar_estado');
-  const [cajon, setCajon] = useState<'estancia' | 'checkin' | null>(null);
+  const [cajon, setCajon] = useState<'estancia' | 'checkin' | 'reservar' | 'checkin-reserva' | null>(null);
+  const [aviso, setAviso] = useState<string | null>(null);
+  // Reservada solo con el cambio de estado: sin cliente, la reserva no tiene dueño
+  const reservadaSinDatos = !h.estancia && !h.reserva && (h.estado === 'RESERVADA' || h.estado === 'CONFIRMADA');
+  const puedeReservar = puede(sesion, 'reserva.crear') && !h.estancia && !h.reserva && ['DESOCUPADA', 'RESERVADA', 'CONFIRMADA'].includes(h.estado);
+  const checkinDeReserva = !!h.reserva && fechaDe(h.reserva.llegada) <= hoyLima() && puede(sesion, 'estancia.checkin');
 
   return (
     <Card className="flex flex-col gap-5 p-5 xl:sticky xl:top-6">
@@ -152,6 +166,20 @@ function PanelHabitacion({ h, onCerrar, onTiendita }: { h: HabitacionTablero; on
       )}
 
       {!h.estancia && h.reserva && <DatosReserva r={h.reserva} />}
+      {aviso && <Aviso tipo="ok">{aviso}</Aviso>}
+      {reservadaSinDatos && (
+        <p className="rounded-lg border border-reservada/30 bg-reservada/5 p-3 text-sm">
+          Reservada <b>sin datos</b>: no figura a nombre de nadie. Ponla a nombre del cliente para que la reserva tenga dueño.
+        </p>
+      )}
+      {puedeReservar && (
+        <Button variante={h.estado === 'DESOCUPADA' || reservadaSinDatos ? 'primario' : 'secundario'} onClick={() => { setAviso(null); setCajon('reservar'); }}>
+          {reservadaSinDatos ? 'Poner a nombre de un cliente' : 'Reservar a nombre de un cliente'}
+        </Button>
+      )}
+      {checkinDeReserva && (
+        <Button variante="primario" onClick={() => { setAviso(null); setCajon('checkin-reserva'); }}>Check-in de la reserva</Button>
+      )}
       <CorregirSalida habitacionId={h.id} estado={h.estado} onReabierta={() => setCajon('estancia')} />
 
       {puedeCambiar ? (
@@ -168,7 +196,7 @@ function PanelHabitacion({ h, onCerrar, onTiendita }: { h: HabitacionTablero; on
             {h.siguientes.map((s) => (
               <Button key={s} onClick={() => cambiar.mutate(s)} disabled={cambiar.isPending}>
                 <span className={clsx('h-2 w-2 rounded-full', ESTILO_ESTADO[s].punto)} />
-                {accionHacia(s)}
+                {s === 'RESERVADA' && h.estado === 'DESOCUPADA' ? 'Marcar reservada (sin datos)' : accionHacia(s)}
               </Button>
             ))}
           </div>
@@ -178,7 +206,7 @@ function PanelHabitacion({ h, onCerrar, onTiendita }: { h: HabitacionTablero; on
           {h.estado === 'OCUPADA' && h.estancia && puede(sesion, 'estancia.checkout') && (
             <Button onClick={() => onTiendita(h.estancia!.id)}>Tiendita: bebidas, snacks y más</Button>
           )}
-          {['DESOCUPADA', 'RESERVADA', 'CONFIRMADA'].includes(h.estado) && puede(sesion, 'estancia.checkin') && (
+          {['DESOCUPADA', 'RESERVADA', 'CONFIRMADA'].includes(h.estado) && !h.reserva && puede(sesion, 'estancia.checkin') && (
             <Button onClick={() => setCajon('checkin')}>Check-in directo (sin reserva)</Button>
           )}
           {cambiar.error && <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{cambiar.error.message}</p>}
@@ -205,8 +233,29 @@ function PanelHabitacion({ h, onCerrar, onTiendita }: { h: HabitacionTablero; on
       </div>
       <CajonEstancia habitacionId={cajon === 'estancia' ? h.id : null} numero={h.numero} onCerrar={() => setCajon(null)} />
       <CajonCheckinDirecto habitacion={cajon === 'checkin' && h.tipoId ? { id: h.id, numero: h.numero, tipoId: h.tipoId, capacidad: h.capacidad + 2 } : null} onCerrar={() => setCajon(null)} />
+      <PanelLateral titulo={`Reservar la ${h.numero}`} abierto={cajon === 'reservar'} onCerrar={() => setCajon(null)}>
+        {cajon === 'reservar' && (
+          <PanelNuevaReserva
+            inicial={{ habitacionId: h.id, llegada: hoyLima() }}
+            onListo={(r) => { setCajon(null); setAviso(`Reserva ${r.codigo} a nombre de ${r.cliente.nombre}.`); qc.invalidateQueries({ queryKey: ['tablero'] }); }}
+          />
+        )}
+      </PanelLateral>
+      <PanelLateral titulo={`Check-in de la reserva ${h.reserva?.codigo ?? ''}`} abierto={cajon === 'checkin-reserva'} onCerrar={() => setCajon(null)}>
+        {cajon === 'checkin-reserva' && h.reserva && <CheckinDeLaReserva reservaId={h.reserva.id} onHecho={(cobrar) => setCajon(cobrar ? 'estancia' : null)} />}
+      </PanelLateral>
     </Card>
   );
+}
+
+/** Check-in desde el tablero de la reserva de hoy: los datos de quien reservó pasan a la habitación. */
+function CheckinDeLaReserva({ reservaId, onHecho }: { reservaId: number; onHecho: (cobrar: boolean) => void }) {
+  const op = useOperacion().data;
+  const r = useQuery({ queryKey: ['reservas', 'detalle', reservaId], queryFn: () => api<Reserva>(`/reservas/${reservaId}`) });
+  if (r.error) return <Aviso>{r.error.message}</Aviso>;
+  if (!r.data) return <p className="text-sm text-tinta-suave">Cargando la reserva…</p>;
+  const cobraAlIngreso = !!op?.cobroAlIngreso && Number(r.data.saldo) > 0;
+  return <CheckinReserva r={r.data} cobraAlIngreso={cobraAlIngreso} onHecho={() => onHecho(cobraAlIngreso)} />;
 }
 
 export function TableroPage() {
