@@ -90,8 +90,8 @@ function PestanaHabitaciones() {
   const [pisoId, setPisoId] = useState<number | ''>('');
   const [tipoId, setTipoId] = useState<number | ''>('');
   const crear = useMutation({
-    mutationFn: () => api<{ numero: string }>('/hospedaje/habitaciones', json('POST', { numero, pisoId, tipoHabitacionId: tipoId })),
-    onSuccess: (r) => { refrescar(); setAviso(`Habitación ${r.numero} creada como disponible.`); setNumero(''); },
+    mutationFn: () => api<{ numero: string; reactivada?: boolean }>('/hospedaje/habitaciones', json('POST', { numero, pisoId, tipoHabitacionId: tipoId })),
+    onSuccess: (r) => { refrescar(); setAviso(r.reactivada ? `Habitación ${r.numero} reactivada con su historial.` : `Habitación ${r.numero} creada como disponible.`); setNumero(''); },
   });
   const pisosActivos = pisos.data?.filter((p) => p.activo) ?? [];
   const tiposActivos = tipos.data?.filter((t) => t.activo) ?? [];

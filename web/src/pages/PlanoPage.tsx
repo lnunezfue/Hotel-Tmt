@@ -321,13 +321,13 @@ export function PlanoPage() {
       if (sucio) await guardar.mutateAsync(borrador);
       const numero = siguienteNumero(piso.numero, pisos.flatMap((p) => p.habitaciones.map((h) => h.numero)));
       const amenTipo = piso.habitaciones.find((h) => h.tipo.id === tipo.id)?.amenidades;
-      return api<{ id: number; numero: string }>('/hospedaje/habitaciones', json('POST', { numero, pisoId: piso.id, tipoHabitacionId: tipo.id, plano: hueco, amenidades: amenTipo }));
+      return api<{ id: number; numero: string; reactivada?: boolean }>('/hospedaje/habitaciones', json('POST', { numero, pisoId: piso.id, tipoHabitacionId: tipo.id, plano: hueco, amenidades: amenTipo }));
     },
     onSuccess: async (h) => {
       setBorrador(null);
       await qc.invalidateQueries({ queryKey: ['plano'] });
       setSel(`h${h.id}`);
-      setAviso({ tipo: 'ok', texto: `Habitación ${h.numero} agregada: arrástrala a su lugar y guarda.` });
+      setAviso({ tipo: 'ok', texto: `Habitación ${h.numero} ${h.reactivada ? 'reactivada (la habías quitado; conserva su historial)' : 'agregada'}: arrástrala a su lugar y guarda.` });
     },
     onError: (e) => setAviso({ tipo: 'error', texto: e.message }),
   });

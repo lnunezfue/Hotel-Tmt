@@ -1272,8 +1272,13 @@ export async function responder<T>(rutaCompleta: string, init: RequestInit): Pro
     return salida({ ...piso, habitaciones: numeros });
   }
   if (ruta === '/hospedaje/habitaciones' && metodoHttp === 'POST') {
-    if (db.habs.some((h) => h.numero === b.numero)) return error(409, `Ya existe la habitación ${b.numero} en esta sucursal`);
+    const previa = db.habs.find((h) => h.numero === b.numero);
+    if (previa?.activo) return error(409, `Ya existe la habitación ${b.numero} en esta sucursal`);
     const r = (b.plano as { x: number; y: number; ancho: number; alto: number }) ?? { x: 0, y: 0, ancho: 3, alto: 2 };
+    if (previa) {
+      Object.assign(previa, { activo: true, pisoId: Number(b.pisoId), tipoId: Number(b.tipoHabitacionId), ...r, ...(Array.isArray(b.amenidades) && { amenidades: b.amenidades as string[] }) });
+      return salida({ ...previa, reactivada: true });
+    }
     const h: Hab = { id: id(), pisoId: Number(b.pisoId), numero: String(b.numero), descripcion: null, tipoId: Number(b.tipoHabitacionId), estado: 'DESOCUPADA', ...r, amenidades: (b.amenidades as string[]) ?? [], activo: true, estancia: null, estadoDesde: new Date().toISOString(), historial: [] };
     db.habs.push(h);
     return salida(h);

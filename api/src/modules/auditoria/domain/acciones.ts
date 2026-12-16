@@ -16,6 +16,7 @@ export const ACCIONES_AUDITORIA = [
   'rol.editar_permisos',
   'habitacion.crear',
   'habitacion.editar',
+  'habitacion.reactivar',
   'piso.crear',
   'piso.editar',
   'tipo_habitacion.crear',
