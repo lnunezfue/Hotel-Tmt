@@ -419,10 +419,11 @@ export function PanelEstancia({ estanciaId, habitacionId, onComprobante, onCerra
   useEffect(() => {
     if (q.data && !fija) setFija(q.data.id);
   }, [q.data, fija]);
-  const productos = useQuery({ queryKey: ['productos'], queryFn: () => api<Producto[]>('/productos') });
   const [modo, setModo] = useState<'ver' | 'checkout' | 'cobro'>(inicio);
   const [anulada, setAnulada] = useState<Anulacion | null>(null);
   const op = useOperacion().data;
+  const hayTiendita = op?.vendeConsumos === true;
+  const productos = useQuery({ queryKey: ['productos'], queryFn: () => api<Producto[]>('/productos'), enabled: hayTiendita });
   const [agregando, setAgregando] = useState(false);
   const [acompanante, setAcompanante] = useState<Cliente | null>(null);
   const [cantidad, setCantidad] = useState(1);
@@ -454,7 +455,6 @@ export function PanelEstancia({ estanciaId, habitacionId, onComprobante, onCerra
   const pendiente = e.cuenta.pendientes.length > 0;
   // El hotel cobra por adelantado: si aún no pagó nada, recepción lo ve primero (operación real)
   const sinPagoAdelantado = !!op?.cobroAlIngreso && pendiente && cent(e.cuenta.cobrado) === 0 && cent(e.cuenta.adelanto) === 0;
-  const muestraConsumos = op?.vendeConsumos !== false || e.cargos.length > 0;
 
   return (
     <div className="flex flex-col gap-4">
@@ -484,12 +484,12 @@ export function PanelEstancia({ estanciaId, habitacionId, onComprobante, onCerra
         )}
       </div>
 
-      {muestraConsumos && <div className="flex flex-col gap-2">
+      <div className="flex flex-col gap-2">
         <div className="flex items-center justify-between">
-          <span className="text-xs tracking-widest text-tinta-suave uppercase">Consumos y cargos</span>
+          <span className="text-xs tracking-widest text-tinta-suave uppercase">{hayTiendita ? 'Consumos y cargos' : 'Otros cargos'}</span>
           {puedeCobrar && !agregando && <button className="text-sm font-medium text-acento hover:underline" onClick={() => setAgregando(true)}>+ Agregar</button>}
         </div>
-        {e.cargos.length === 0 && !agregando && <span className="text-sm text-tinta-suave">Sin consumos.</span>}
+        {e.cargos.length === 0 && !agregando && <span className="text-sm text-tinta-suave">{hayTiendita ? 'Sin consumos.' : 'Sin cargos.'}</span>}
         {e.cargos.map((c) => (
           <div key={c.id} className="flex items-center justify-between gap-2 text-sm">
             <span>{c.cantidad !== 1 ? `${c.cantidad} × ` : ''}{c.descripcion}</span>
@@ -499,7 +499,7 @@ export function PanelEstancia({ estanciaId, habitacionId, onComprobante, onCerra
         {agregando && (
           <div className="flex flex-col gap-2 rounded-lg border border-borde p-2">
             <div className="flex items-center gap-2 text-sm">Cantidad <Entrada type="number" min={1} max={99} value={cantidad} onChange={(ev) => setCantidad(Math.max(1, Number(ev.target.value)))} className="h-8 w-16" /></div>
-            {categorias.map((cat) => (
+            {hayTiendita && categorias.map((cat) => (
               <div key={cat} className="flex flex-col gap-1">
                 <span className="text-[11px] font-semibold text-tinta-suave uppercase">{cat}</span>
                 <div className="flex flex-wrap gap-1">
@@ -519,7 +519,7 @@ export function PanelEstancia({ estanciaId, habitacionId, onComprobante, onCerra
             <button className="self-start text-xs text-tinta-suave" onClick={() => setAgregando(false)}>Listo</button>
           </div>
         )}
-      </div>}
+      </div>
       {cambio.error && <Aviso>{cambio.error.message}</Aviso>}
 
       <TablaCuenta e={e} />

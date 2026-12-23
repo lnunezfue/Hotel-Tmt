@@ -5,7 +5,7 @@ import { puede, useSesion } from '../auth/sesion';
 import { useOperacion } from './operacion';
 import { Card } from '../../components/ui/Card';
 import { Button } from '../../components/ui/Button';
-import { Aviso, Campo, Entrada, Selector } from '../../components/ui/form';
+import { Aviso, Campo, Entrada, Interruptor, Selector } from '../../components/ui/form';
 
 interface Turno { id: number; nombre: string; duracion_horas: number }
 
@@ -31,6 +31,11 @@ export function PestanaOperacion() {
     mutationFn: (o: Operacion) => api<Operacion>('/hospedaje/operacion', { method: 'PUT', body: JSON.stringify({ ...o, configurada: undefined }) }),
     onSuccess: (o) => { qc.setQueryData(['operacion'], o); qc.invalidateQueries({ queryKey: ['tablero'] }); setF(o); },
   });
+  // La tiendita se guarda al momento y sola: no arrastra los cambios del formulario que aún no se guardan
+  const tiendita = useMutation({
+    mutationFn: (activa: boolean) => api<Operacion>('/hospedaje/operacion/tiendita', { method: 'PATCH', body: JSON.stringify({ activa }) }),
+    onSuccess: (o) => { qc.setQueryData(['operacion'], o); setF((x) => x && { ...x, vendeConsumos: o.vendeConsumos }); },
+  });
   if (!f) return <p className="text-sm text-tinta-suave">Cargando…</p>;
   const porHoras = (turnos.data ?? []).filter((t) => t.duracion_horas !== 24).sort((a, b) => a.duracion_horas - b.duracion_horas);
   const poner = (c: Partial<Operacion>) => { guardar.reset(); setF({ ...f, ...c }); };
@@ -40,15 +45,23 @@ export function PestanaOperacion() {
     <div className="flex max-w-3xl flex-col gap-4">
       {!actual.data?.configurada && <Aviso tipo="info">Esta sucursal aún trabaja con las reglas de siempre (salida 12:00, sin topes, cobro al salir). Guarda para aplicar estas.</Aviso>}
       {!puedeEditar && <Aviso tipo="info">Tu rol puede ver la operación pero no cambiarla (permiso «operacion.configurar»).</Aviso>}
+      <Card className="flex flex-col gap-3 p-5">
+        <div className="flex items-start justify-between gap-4">
+          <div>
+            <h2 className="font-semibold">Tiendita <span className="font-normal text-tinta-suave">· {f.vendeConsumos ? 'activada' : 'desactivada'}</span></h2>
+            <p className="text-sm text-tinta-suave">Venta de bebidas, snacks y otros productos a las habitaciones. Desactivada, recepción no ve la tiendita y no se cargan productos; los cargos libres, como una hora extra, siguen disponibles.</p>
+          </div>
+          <Interruptor etiqueta="Tiendita" activo={f.vendeConsumos} disabled={!puedeEditar || tiendita.isPending || !actual.data?.configurada} onCambio={(v) => tiendita.mutate(v)} />
+        </div>
+        {puedeEditar && <p className="text-xs text-tinta-suave">{actual.data?.configurada ? 'Se aplica al momento, sin «Guardar operación».' : 'Guarda primero la operación para poder cambiarla.'}</p>}
+        {tiendita.error && <Aviso>{tiendita.error.message}</Aviso>}
+      </Card>
+
       <Card className="flex flex-col gap-4 p-5">
         <h2 className="font-semibold">Cobro y servicio</h2>
         <label className="flex items-start gap-2 text-sm">
           <input type="checkbox" className="mt-1" checked={f.cobroAlIngreso} disabled={!puedeEditar} onChange={(e) => poner({ cobroAlIngreso: e.target.checked })} />
           <span><b>Cobro al ingreso</b> (pago adelantado). El check-in pide el pago; una extensión cobra la diferencia y el check-out solo cierra si ya está pagado.</span>
-        </label>
-        <label className="flex items-start gap-2 text-sm">
-          <input type="checkbox" className="mt-1" checked={f.vendeConsumos} disabled={!puedeEditar} onChange={(e) => poner({ vendeConsumos: e.target.checked })} />
-          <span><b>Vende consumos a las habitaciones</b> (frigobar, servicios). Si no, la estadía no muestra esa sección.</span>
         </label>
         <div className="grid gap-3 sm:grid-cols-3">
           <Campo etiqueta="Limpieza (minutos)"><Entrada type="number" min={5} max={240} value={f.minutosLimpieza} disabled={!puedeEditar} onChange={(e) => poner({ minutosLimpieza: Number(e.target.value) })} /></Campo>

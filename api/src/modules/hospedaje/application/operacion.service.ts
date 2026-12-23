@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable } from '@nestjs/common';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { AuditoriaService } from '../../auditoria/application/auditoria.service';
 import { AvisosTablero } from './avisos-tablero.service';
@@ -38,6 +38,31 @@ export class OperacionService {
         turnoIds: f.turnos.map((t) => t.turno_id), horas: f.turnos.map((t) => t.turno.duracion_horas),
       })),
     };
+  }
+
+  /** La sucursal vende productos a las habitaciones. Se lee aparte porque lo consulta cada cargo. */
+  async vendeConsumos(sucursalId: number): Promise<boolean> {
+    const op = await this.prisma.sucursal_operacion.findUnique({ where: { sucursal_id: sucursalId }, select: { vende_consumos: true } });
+    return op?.vende_consumos ?? OPERACION_POR_DEFECTO.vendeConsumos;
+  }
+
+  async exigirTiendita(sucursalId: number): Promise<void> {
+    if (!(await this.vendeConsumos(sucursalId))) throw new ConflictException('La tiendita está desactivada en esta sucursal');
+  }
+
+  /**
+   * Activa o desactiva la tiendita sin tocar el resto de la operación: así funciona aunque el turno sugerido o el de una
+   * franja ya no esté activo. Sin operación guardada no hay dónde anotarlo y crear la fila cambiaría las reglas de salida.
+   */
+  async activarTiendita(sucursalId: number, activa: boolean) {
+    const antes = await this.prisma.sucursal_operacion.findUnique({ where: { sucursal_id: sucursalId }, select: { vende_consumos: true } });
+    if (!antes) throw new ConflictException('Guarda primero la operación de la sucursal');
+    await this.prisma.$transaction(async (tx) => {
+      await tx.sucursal_operacion.update({ where: { sucursal_id: sucursalId }, data: { vende_consumos: activa } });
+      await this.auditoria.registrar(tx, { accion: 'operacion.configurar', tabla: 'sucursal_operacion', registroId: sucursalId, antes: { vendeConsumos: antes.vende_consumos }, despues: { vendeConsumos: activa } });
+    });
+    await this.avisos.avisar(sucursalId, 'estado');
+    return this.obtener(sucursalId);
   }
 
   async guardar(sucursalId: number, d: Omit<Operacion, 'horaSalidaNoche'> & { horaSalidaNoche: string }) {

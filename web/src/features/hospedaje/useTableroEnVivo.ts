@@ -37,6 +37,8 @@ export function useTableroEnVivo(): EstadoConexion {
       alCambiar: () => {
         void qc.invalidateQueries({ queryKey: ['tablero'] });
         void qc.invalidateQueries({ queryKey: ['historial'] });
+        // La operación también avisa por aquí: al apagar la tiendita, recepción deja de verla sin recargar
+        void qc.invalidateQueries({ queryKey: ['operacion'] });
       },
       // Por `api()` y no por el flujo: es la vía que renueva el acceso vencido y detecta la sesión terminada.
       revalidar: async () => {

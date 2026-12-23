@@ -6,6 +6,7 @@ import { AuditoriaService } from '../../auditoria/application/auditoria.service'
 import { aCentimos, aSoles, ReglaCobroError } from '../../estancias/domain/cobro';
 import { armarLineas, codigoProducto, normalizarNombre, ReglaVentaError, validarPrecio } from '../domain/venta';
 import { ReglaCompraError, validarStockMinimo } from '../../compras/domain/compra';
+import { OperacionService } from '../../hospedaje/application/operacion.service';
 import { InventarioService, StockInsuficienteError } from '../../compras/application/inventario.service';
 
 function traducir(e: unknown): never {
@@ -56,6 +57,7 @@ export class VentasService {
     private readonly prisma: PrismaService,
     private readonly auditoria: AuditoriaService,
     private readonly inventario: InventarioService,
+    private readonly operacion: OperacionService,
   ) {}
 
   // ── Catálogo ──────────────────────────────────────────────────
@@ -172,6 +174,7 @@ export class VentasService {
     const e = await this.prisma.estancia.findFirst({ where: { id: BigInt(estanciaId), sucursal_id: actor.sucursalId }, include: { habitacion: { select: { numero: true } } } });
     if (!e) throw new NotFoundException('La estadía no existe en tu sucursal');
     if (e.estado !== 'ACTIVA') throw new ConflictException('La estadía ya terminó');
+    await this.operacion.exigirTiendita(actor.sucursalId);
     try {
       const productos = await this.prisma.producto.findMany({ where: { empresa_id: actor.empresaId, es_hospedaje: false, id: { in: pedido.map((l) => l.productoId) } } });
       const lineas = armarLineas(pedido, productos.map((p) => ({ id: p.id, nombre: p.nombre, precio: p.precio_venta.toFixed(2), activo: p.activo })));
