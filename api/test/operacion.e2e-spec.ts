@@ -81,6 +81,8 @@ describe('Operación de la sucursal (e2e)', () => {
     const res = await get('/hospedaje/operacion');
     expect(res.status).toBe(200);
     expect(res.body).toMatchObject({ configurada: false, cobroAlIngreso: false, vendeConsumos: true, horaSalidaNoche: null, franjas: [] });
+    // Sin operación guardada el switch no crea una a medias (cambiaría las reglas de salida)
+    expect((await http().patch('/api/hospedaje/operacion/tiendita').set('Cookie', cookie).send({ activa: false })).status).toBe(409);
   });
 
   it('valida y guarda la operación; solo con el permiso', async () => {
@@ -158,6 +160,34 @@ describe('Operación de la sucursal (e2e)', () => {
     const enTablero = (tablero.body.pisos as Array<{ habitaciones: Array<{ id: number; estado: string; limpieza: unknown }> }>).flatMap((p) => p.habitaciones).find((x) => x.id === h.id)!;
     expect(enTablero.estado).toBe('LIMPIEZA');
     expect(enTablero.limpieza).toMatchObject({ demorada: false, esperados: 30 });
+  });
+
+  it('la tiendita se activa y desactiva: apagada no vende productos, pero sí admite cargos libres', async () => {
+    const agua = await prisma.producto.findFirstOrThrow({ where: { codigo: 'AGUA625' } });
+    const tiendita = (activa: boolean, c = cookie) => http().patch('/api/hospedaje/operacion/tiendita').set('Cookie', c).send({ activa });
+    const e = await walkin(hab().id, await persona(), 3);
+    expect(e.status).toBe(201);
+    const consumo = () => post(`/estancias/${e.body.id}/consumos`, { lineas: [{ productoId: agua.id, cantidad: 1 }] });
+    const cargo = (body: object) => post(`/estancias/${e.body.id}/cargos`, body);
+
+    // Solo quien configura la operación
+    expect((await tiendita(true, await login(['estancia.checkout']))).status).toBe(403);
+    // Solo cambia la tiendita: lo demás de la operación queda igual
+    const antes = (await get('/hospedaje/operacion')).body;
+    const encendida = await tiendita(true);
+    expect(encendida.status).toBe(200);
+    expect(encendida.body).toEqual({ ...antes, vendeConsumos: true });
+    expect((await consumo()).status).toBe(200);
+
+    expect((await tiendita(false)).body).toEqual({ ...antes, vendeConsumos: false });
+    const rechazado = await consumo();
+    expect(rechazado.status).toBe(409);
+    expect(rechazado.body.message).toContain('tiendita está desactivada');
+    expect((await cargo({ productoId: agua.id, cantidad: 1 })).status).toBe(409);
+    expect((await cargo({ descripcion: 'Hora extra', cantidad: 1, precio: 10 })).status).toBe(200);
+    // Lo ya cargado se conserva y se cobra con la estadía
+    const cargos = (await get(`/estancias/${e.body.id}`)).body.cargos as Array<{ descripcion: string }>;
+    expect(cargos.map((x) => x.descripcion).sort()).toEqual([agua.nombre, 'Hora extra'].sort());
   });
 
   it('la reserva por noche sale a las 9:00 del día siguiente', async () => {

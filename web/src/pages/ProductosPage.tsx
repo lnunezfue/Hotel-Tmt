@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import clsx from 'clsx';
 import { api } from '../lib/api';
 import { soles } from '../features/hospedaje/formato';
+import { useOperacion } from '../features/hospedaje/operacion';
 import { Card } from '../components/ui/Card';
 import { Button } from '../components/ui/Button';
 import { Aviso, Campo, Entrada, Pildora, Selector } from '../components/ui/form';
@@ -71,6 +72,7 @@ function FilaProducto({ p, categorias, unidades, onAviso }: { p: Producto; categ
 /** Productos de la tiendita y servicios (observaciones de gerencia D5): lo que se vende en recepción y se carga a las habitaciones. */
 export function ProductosPage() {
   const qc = useQueryClient();
+  const operacion = useOperacion();
   const q = useQuery({ queryKey: ['productos', 'catalogo'], queryFn: () => api<{ categorias: Categoria[]; productos: Producto[]; unidades: Unidad[] }>('/productos/catalogo') });
   const [aviso, setAviso] = useState('');
   const [nuevo, setNuevo] = useState({ nombre: '', precio: '', categoriaId: '', tipo: 'BIEN' as 'BIEN' | 'SERVICIO', unidadId: '', controlaStock: true, stockMinimo: '' });
@@ -99,6 +101,7 @@ export function ProductosPage() {
         <h1 className="text-2xl font-bold">Productos y consumibles</h1>
         <p className="mt-1 text-sm text-tinta-suave">Lo que se vende en la tiendita de recepción o se carga a la cuenta de una habitación. Los precios incluyen IGV. Un producto con precio 0 es un <b>insumo interno</b> (limpieza, amenidades): no se vende, solo se compra y se consume. Con <b>control de stock</b>, cada venta descuenta del almacén y avisa al llegar al mínimo. Un producto ya vendido no se borra: se desactiva.</p>
       </header>
+      {operacion.data?.vendeConsumos === false && <Aviso tipo="info">La tiendita está desactivada en esta sucursal: los productos no se venden a las habitaciones. Este catálogo sigue sirviendo para compras e insumos. Se activa en Hotel y tarifas → Operación.</Aviso>}
       {aviso && <Aviso tipo="ok">{aviso}</Aviso>}
       {q.error && <Aviso>{q.error.message}</Aviso>}
 

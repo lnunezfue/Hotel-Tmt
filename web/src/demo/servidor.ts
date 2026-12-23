@@ -713,6 +713,7 @@ function reabrirSalida(idE: number, b: Record<string, unknown>) {
 
 /** Consumos de la tiendita cargados a una habitación ocupada; se cobran con la estadía (como la API). */
 function cargarConsumos(h: Hab, b: Record<string, unknown>) {
+  if (!db.operacion.vendeConsumos) return error(409, 'La tiendita está desactivada en esta sucursal');
   const productos = R<Producto[]>('/productos');
   const pedidas = (b.lineas as Array<{ productoId: number; cantidad: number }>) ?? [];
   if (!pedidas.length) return error(400, 'Agrega al menos un producto');
@@ -1140,6 +1141,7 @@ export async function responder<T>(rutaCompleta: string, init: RequestInit): Pro
   const cargo = m(/^\/estancias\/(\d+)\/cargos$/);
   if (cargo) {
     const h = habDeEstancia(Number(cargo[1]));
+    if (b.productoId && !db.operacion.vendeConsumos) return error(409, 'La tiendita está desactivada en esta sucursal');
     const prod = R<Producto[]>('/productos').find((p) => p.id === b.productoId);
     const precioU = prod ? Number(b.precio ?? prod.precio) : Number(b.precio);
     const cantidad = Number(b.cantidad);
@@ -1233,6 +1235,11 @@ export async function responder<T>(rutaCompleta: string, init: RequestInit): Pro
     const o = b as unknown as Operacion;
     if (!Number.isInteger(o.minutosLimpieza) || o.minutosLimpieza < 5 || o.minutosLimpieza > 240) return error(400, 'El tiempo de limpieza debe ser de 5 a 240 minutos');
     db.operacion = { ...o, configurada: true, franjas: [...o.franjas].sort((x, y) => x.desde.localeCompare(y.desde)) };
+    return salida(db.operacion);
+  }
+
+  if (ruta === '/hospedaje/operacion/tiendita' && metodoHttp === 'PATCH') {
+    db.operacion = { ...db.operacion, vendeConsumos: b.activa === true };
     return salida(db.operacion);
   }
 

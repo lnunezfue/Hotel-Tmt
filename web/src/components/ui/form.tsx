@@ -21,6 +21,23 @@ export function Selector({ className, ...p }: SelectHTMLAttributes<HTMLSelectEle
   return <select {...p} className={clsx(control, 'px-2', className)} />;
 }
 
+/** Interruptor de encendido y apagado; el nombre accesible lo da `etiqueta`. */
+export function Interruptor({ activo, etiqueta, disabled, onCambio }: { activo: boolean; etiqueta: string; disabled?: boolean; onCambio: (v: boolean) => void }) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={activo}
+      aria-label={etiqueta}
+      disabled={disabled}
+      onClick={() => onCambio(!activo)}
+      className={clsx('relative h-6 w-11 flex-none rounded-full transition-colors disabled:opacity-50', activo ? 'bg-acento' : 'bg-tinta/25')}
+    >
+      <span className={clsx('absolute top-0.5 left-0.5 h-5 w-5 rounded-full bg-white shadow-sm transition-transform motion-reduce:transition-none', activo && 'translate-x-5')} />
+    </button>
+  );
+}
+
 export function Aviso({ tipo = 'error', children }: { tipo?: 'error' | 'ok' | 'info'; children: ReactNode }) {
   return (
     <p

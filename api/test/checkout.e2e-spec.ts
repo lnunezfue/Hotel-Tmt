@@ -119,7 +119,7 @@ describe('Check-out con cobro (e2e)', () => {
     expect(comp.pagos.map((p: { monto: string }) => p.monto).sort()).toEqual(['196.00', '50.00']);
     const venta = await prisma.caja_movimiento.findMany({ where: { comprobante_pago: { comprobante_id: BigInt(co.body.comprobanteId as number) } } });
     expect(venta.map((v) => v.monto.toFixed(2))).toEqual(['196.00']);
-    expect(await prisma.auditoria.count({ where: { accion: 'estancia.checkout', registro_id: BigInt(co.body.comprobanteId as number) } })).toBe(1);
+    expect(await prisma.auditoria.count({ where: { accion: 'estancia.checkout', tabla: 'comprobante', registro_id: BigInt(co.body.comprobanteId as number) } })).toBe(1);
   });
 
   it('huésped sin reserva por 6 horas: check-in directo y nota interna pagada con Yape', async () => {

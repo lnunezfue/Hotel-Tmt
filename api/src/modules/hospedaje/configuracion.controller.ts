@@ -57,6 +57,7 @@ const OperacionSchema = z.object({
   turnoSugeridoId: z.number().int().positive().nullable(),
   franjas: z.array(z.object({ nombre: z.string().max(60), desde: Hora, hasta: Hora, salidaMaxima: Hora, diasDespues: z.number().int(), turnoIds: z.array(z.number().int().positive()).max(20).optional() })).max(8),
 });
+const TienditaSchema = z.object({ activa: z.boolean() });
 const FechaQuery = z.object({ fecha: Fecha.optional() });
 
 const ctx = (u: UsuarioSesion): ContextoSucursal => ({ empresaId: u.empresaId, sucursalId: u.sucursalId });
@@ -81,6 +82,13 @@ export class ConfiguracionController {
   @Put('operacion')
   guardarOperacion(@UsuarioActual() u: UsuarioSesion, @Body(new ZodValidationPipe(OperacionSchema)) body: z.infer<typeof OperacionSchema>) {
     return this.operacion.guardar(u.sucursalId, body);
+  }
+
+  @RequierePermiso('operacion.configurar')
+  @Auditar('operacion.configurar')
+  @Patch('operacion/tiendita')
+  activarTiendita(@UsuarioActual() u: UsuarioSesion, @Body(new ZodValidationPipe(TienditaSchema)) body: z.infer<typeof TienditaSchema>) {
+    return this.operacion.activarTiendita(u.sucursalId, body.activa);
   }
 
   @RequierePermiso('habitacion.gestionar')

@@ -212,6 +212,8 @@ export class EstanciasService {
     let descripcion = d.descripcion?.trim() ?? '';
     let precio = d.precio;
     if (d.productoId) {
+      // Con la tiendita desactivada solo quedan los cargos libres (hora extra, un daño)
+      await this.operacion.exigirTiendita(actor.sucursalId);
       const p = await this.prisma.producto.findFirst({ where: { id: d.productoId, empresa_id: actor.empresaId, activo: true } });
       if (!p) throw new BadRequestException('El producto no existe');
       descripcion = p.nombre;
